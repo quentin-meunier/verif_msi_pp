@@ -18,171 +18,170 @@ Author(s): Quentin L. Meunier
 
 namespace vmsi {
 
-#define CHECK_VAL_BODY(check_call, check_call_bd) ({    \
-    bool res;                                           \
-    bool usedBitExp;                                    \
-                                                        \
-    if (e.hasWordOp) {                                  \
-        res = false;                                    \
-        usedBitExp = false;                             \
-        if (!e.wordAnalysisHasFailedOnSubExp) {         \
-            res = check_call;                           \
-            if (!res) {                                 \
-                e.wordAnalysisHasFailedOnSubExp = true; \
-            }                                           \
-        }                                               \
-                                                        \
-        if (!res && bitExpEnable()) {                   \
-            usedBitExp = true;                          \
-            res = check_call_bd;                        \
-        }                                               \
-    }                                                   \
-    else {                                              \
-        if (bitExpEnable()) {                           \
-            usedBitExp = true;                          \
-            res = check_call_bd;                        \
-        }                                               \
-        else {                                          \
-            usedBitExp = false;                         \
-            res = check_call;                           \
-        }                                               \
-    }                                                   \
-                                                        \
-    if (usedBitExpRet != NULL) {                        \
-        *usedBitExpRet = usedBitExp;                    \
-    }                                                   \
-    return res;                                         \
-})
+// Checks a property on e with check(false), i.e. at word level, then with check(true), i.e. with
+// bit decomposition, if the word level check fails or if e has no word operation
+// (and bit expressions are enabled). The flag wordAnalysisHasFailedOnSubExp is set when the
+// word level check fails, so that it is not tried again on expressions containing e
+template <class F>
+static bool checkWithBitExpFallback(Node & e, F check, bool * usedBitExpRet) {
+    bool res;
+    bool usedBitExp;
+
+    if (e.hasWordOp) {
+        res = false;
+        usedBitExp = false;
+        if (!e.wordAnalysisHasFailedOnSubExp) {
+            res = check(false);
+            if (!res) {
+                e.wordAnalysisHasFailedOnSubExp = true;
+            }
+        }
+
+        if (!res && bitExpEnable()) {
+            usedBitExp = true;
+            res = check(true);
+        }
+    }
+    else {
+        if (bitExpEnable()) {
+            usedBitExp = true;
+            res = check(true);
+        }
+        else {
+            usedBitExp = false;
+            res = check(false);
+        }
+    }
+
+    if (usedBitExpRet != NULL) {
+        *usedBitExpRet = usedBitExp;
+    }
+    return res;
+}
 
 
 bool checkTpsVal(Node & e, bool * usedBitExpRet) {
-    CHECK_VAL_BODY(tps(e), tps(e, true));
+    return checkWithBitExpFallback(e, [&](bool bd) { return tps(e, bd); }, usedBitExpRet);
 }
 
 bool checkNIVal(Node & e, int maxShareOcc, bool * usedBitExpRet) {
-    CHECK_VAL_BODY(ni(e, maxShareOcc), ni(e, maxShareOcc, true));
+    return checkWithBitExpFallback(e, [&](bool bd) { return ni(e, maxShareOcc, bd); }, usedBitExpRet);
 }
 
 bool checkRNIVal(Node & e, int diff, bool * usedBitExpRet) {
-    CHECK_VAL_BODY(rni(e, diff), rni(e, diff, true));
+    return checkWithBitExpFallback(e, [&](bool bd) { return rni(e, diff, bd); }, usedBitExpRet);
 }
 
 bool checkPINIVal(Node & e, int maxShareOcc, std::set<int> & outputIndexes, bool * usedBitExpRet) {
-    CHECK_VAL_BODY(pini(e, maxShareOcc, outputIndexes), pini(e, maxShareOcc, outputIndexes, true));
+    return checkWithBitExpFallback(e, [&](bool bd) { return pini(e, maxShareOcc, outputIndexes, bd); }, usedBitExpRet);
 }
 
 bool checkOPINIVal(Node & e, int maxShareOcc, std::set<int> & outputIndexes, std::vector<std::vector<Node *>> & allOutputLeakages, bool * usedBitExpRet) {
-    CHECK_VAL_BODY(opini(e, maxShareOcc, outputIndexes, allOutputLeakages), opini(e, maxShareOcc, outputIndexes, allOutputLeakages, true));
+    return checkWithBitExpFallback(e, [&](bool bd) { return opini(e, maxShareOcc, outputIndexes, allOutputLeakages, bd); }, usedBitExpRet);
 }
 
 
 
-#undef CHECK_VAL_BODY
-
-#define CHECK_VAL_BODY_BIT(check_call) ({                      \
-    bool res;                                                  \
-                                                               \
-    for (int32_t i = 0; i < e.width; i += 1) {                 \
-        Node & b = simplify(Extract(i, i, e), true);           \
-        res = check_call;                                      \
-        if (!res) {                                            \
-            break;                                             \
-        }                                                      \
-    }                                                          \
-                                                               \
-    return res;                                                \
-})
+// Checks a property on each bit of e (simplified with single bit variables)
+template <class F>
+static bool checkEachBit(Node & e, F check) {
+    assert(e.width > 0);
+    for (int32_t i = 0; i < e.width; i += 1) {
+        Node & b = simplify(Extract(i, i, e), true);
+        if (!check(b)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 
 bool checkTpsValBit(Node & e) {
-    CHECK_VAL_BODY_BIT(tps(b));
+    return checkEachBit(e, [&](Node & b) { return tps(b); });
 }
 
 bool checkNIValBit(Node & e, int maxShareOcc) {
-    CHECK_VAL_BODY_BIT(ni(b, maxShareOcc));
+    return checkEachBit(e, [&](Node & b) { return ni(b, maxShareOcc); });
 }
 
 bool checkRNIValBit(Node & e, int diff) {
-    CHECK_VAL_BODY_BIT(rni(b, diff));
+    return checkEachBit(e, [&](Node & b) { return rni(b, diff); });
 }
 
 bool checkPINIValBit(Node & e, int maxShareOcc, std::set<int> & outputIndexes) {
-    CHECK_VAL_BODY_BIT(pini(b, maxShareOcc, outputIndexes));
+    return checkEachBit(e, [&](Node & b) { return pini(b, maxShareOcc, outputIndexes); });
 }
 
 bool checkOPINIValBit(Node & e, int maxShareOcc, std::set<int> & outputIndexes, std::vector<std::vector<Node *>> & allOutputLeakages) {
-    CHECK_VAL_BODY_BIT(opini(b, maxShareOcc, outputIndexes, allOutputLeakages));
+    return checkEachBit(e, [&](Node & b) { return opini(b, maxShareOcc, outputIndexes, allOutputLeakages); });
 }
 
-#undef CHECK_VAL_BODY_BIT
 
 
+// Same as checkWithBitExpFallback for a transition between e0 and e1: check(n, false) and
+// check(n, true) are called with n = {e0, e1}
+template <class F>
+static bool checkTransWithBitExpFallback(Node & e0, Node & e1, F check, bool * usedBitExpRet) {
+    bool res;
+    bool usedBitExp;
 
-#define CHECK_TRANS_BODY(check_call, check_call_bd) ({                                 \
-    bool res;                                                                          \
-    bool usedBitExp;                                                                   \
-                                                                                       \
-    std::vector<Node *> n = {&e0, &e1};                                                \
-                                                                                       \
-    if (e0.hasWordOp || e1.hasWordOp) {                                                \
-        res = false;                                                                   \
-        usedBitExp = false;                                                            \
-        if (!(e0.wordAnalysisHasFailedOnSubExp || e1.wordAnalysisHasFailedOnSubExp)) { \
-            res = check_call;                                                          \
-            /* FIXME: if only transition and no value, how to make the flag            \
-               become true? check each exp independently?                              \
-               if (!res) {                                                             \
-                  e0.wordAnalysisHasFailedOnSubExp = true;                             \
-                  e1.wordAnalysisHasFailedOnSubExp = true;                             \
-               }                                                                       \
-            */                                                                         \
-        }                                                                              \
-                                                                                       \
-        if (!res && bitExpEnable()) {                                                  \
-            usedBitExp = true;                                                         \
-            res = check_call_bd;                                                       \
-        }                                                                              \
-    }                                                                                  \
-                                                                                       \
-    else {                                                                             \
-        if (bitExpEnable()) {                                                          \
-            usedBitExp = true;                                                         \
-            res = check_call_bd;                                                       \
-        }                                                                              \
-        else {                                                                         \
-            usedBitExp = false;                                                        \
-            res = check_call;                                                          \
-        }                                                                              \
-    }                                                                                  \
-                                                                                       \
-    if (usedBitExpRet != NULL) {                                                       \
-        *usedBitExpRet = usedBitExp;                                                   \
-    }                                                                                  \
-    return res;                                                                        \
-})
+    std::vector<Node *> n = {&e0, &e1};
+
+    if (e0.hasWordOp || e1.hasWordOp) {
+        res = false;
+        usedBitExp = false;
+        if (!(e0.wordAnalysisHasFailedOnSubExp || e1.wordAnalysisHasFailedOnSubExp)) {
+            res = check(n, false);
+            // FIXME: if only transition and no value, how to make the flag
+            //        become true? check each exp independently?
+            //        if (!res) {
+            //            e0.wordAnalysisHasFailedOnSubExp = true;
+            //            e1.wordAnalysisHasFailedOnSubExp = true;
+            //        }
+        }
+
+        if (!res && bitExpEnable()) {
+            usedBitExp = true;
+            res = check(n, true);
+        }
+    }
+    else {
+        if (bitExpEnable()) {
+            usedBitExp = true;
+            res = check(n, true);
+        }
+        else {
+            usedBitExp = false;
+            res = check(n, false);
+        }
+    }
+
+    if (usedBitExpRet != NULL) {
+        *usedBitExpRet = usedBitExp;
+    }
+    return res;
+}
 
 
 bool checkTpsTrans(Node & e0, Node & e1, bool * usedBitExpRet) {
-    CHECK_TRANS_BODY(tps(n), tps(n, true));
+    return checkTransWithBitExpFallback(e0, e1, [&](std::vector<Node *> & n, bool bd) { return tps(n, bd); }, usedBitExpRet);
 }
 
 bool checkNITrans(Node & e0, Node & e1, int maxShareOcc, bool * usedBitExpRet) {
-    CHECK_TRANS_BODY(ni(n, maxShareOcc), ni(n, maxShareOcc, true));
+    return checkTransWithBitExpFallback(e0, e1, [&](std::vector<Node *> & n, bool bd) { return ni(n, maxShareOcc, bd); }, usedBitExpRet);
 }
 
 bool checkRNITrans(Node & e0, Node & e1, int diff, bool * usedBitExpRet) {
-    CHECK_TRANS_BODY(rni(n, diff), rni(n, diff, true));
+    return checkTransWithBitExpFallback(e0, e1, [&](std::vector<Node *> & n, bool bd) { return rni(n, diff, bd); }, usedBitExpRet);
 }
 
 bool checkPINITrans(Node & e0, Node & e1, int maxShareOcc, std::set<int> & outputIndexes, bool * usedBitExpRet) {
-    CHECK_TRANS_BODY(pini(n, maxShareOcc, outputIndexes), pini(n, maxShareOcc, outputIndexes, true));
+    return checkTransWithBitExpFallback(e0, e1, [&](std::vector<Node *> & n, bool bd) { return pini(n, maxShareOcc, outputIndexes, bd); }, usedBitExpRet);
 }
 
 bool checkOPINITrans(Node & e0, Node & e1, int maxShareOcc, std::set<int> & outputIndexes, std::vector<std::vector<Node *>> & allOutputLeakages, bool * usedBitExpRet) {
-    CHECK_TRANS_BODY(opini(n, maxShareOcc, outputIndexes, allOutputLeakages), opini(n, maxShareOcc, outputIndexes, allOutputLeakages, true));
+    return checkTransWithBitExpFallback(e0, e1, [&](std::vector<Node *> & n, bool bd) { return opini(n, maxShareOcc, outputIndexes, allOutputLeakages, bd); }, usedBitExpRet);
 }
-
-#undef CHECK_TRANS_BODY
 
 } // namespace vmsi
 
