@@ -1994,17 +1994,52 @@ Node & gmul(Node & n0, Node & n1) {
 }
 
 
-uint64_t gmulInt(uint64_t a, uint64_t b) {
-    assert(a >= 0 and a < 256);
-    assert(b >= 0 and b < 256);
+// Multiplication in GF(2^8) without tables (used to build the tables)
+static uint64_t gmulIntNoTable(uint64_t a, uint64_t b) {
     uint64_t p = 0;
     for (int32_t i = 0; i < 8; i += 1) {
         p = (((b & 1) * 0xff) & a) ^ p;
         a = ((a << 1) & 0xff) ^ ((((a & 0x80) >> 7) * 0xff) & Node::gfIrr);
         b >>= 1;
     }
-    assert(p < 256);
     return p;
+}
+
+
+// Exp and log tables in GF(2^8), built on the first use:
+// exp[i] = gfBase^i (exp[255] = 1), log[gfBase^i] = i for 1 <= i <= 254, log[0] = log[1] = 0
+struct GfTables {
+    uint8_t exp[256];
+    uint8_t log[256];
+    GfTables() {
+        uint64_t p = 1;
+        for (int32_t i = 0; i < 256; i += 1) {
+            exp[i] = (uint8_t) p;
+            p = gmulIntNoTable(p, Node::gfBase);
+        }
+        log[0] = 0;
+        for (int32_t i = 254; i >= 0; i -= 1) {
+            log[exp[i]] = (uint8_t) i;
+        }
+        assert(exp[255] == 1);
+    }
+};
+
+
+static const GfTables & gfTables() {
+    static const GfTables t;
+    return t;
+}
+
+
+uint64_t gmulInt(uint64_t a, uint64_t b) {
+    assert(a < 256);
+    assert(b < 256);
+    if (a == 0 || b == 0) {
+        return 0;
+    }
+    const GfTables & t = gfTables();
+    return t.exp[(t.log[a] + t.log[b]) % 255];
 }
 
 
@@ -2015,14 +2050,13 @@ Node & gpow(Node & n0, Node & n1) {
 
 
 uint64_t gpowInt(uint64_t a, uint64_t b) {
-    assert(a >= 0 and a < 256);
-    assert(b >= 0 and b < 256);
-    uint64_t p = 1;
-    for (int32_t i = 0; i < (int32_t) b; i += 1) {
-        p = gmulInt(a, p);
+    assert(a < 256);
+    assert(b < 256);
+    if (a == 0) {
+        return b == 0 ? 1 : 0;
     }
-    assert(p < 256);
-    return p;
+    const GfTables & t = gfTables();
+    return t.exp[(t.log[a] * b) % 255];
 }
 
 
@@ -2033,8 +2067,8 @@ Node & gexp(Node & n) {
 
 
 uint64_t gexpInt(uint64_t a) {
-    assert(a >= 0 and a < 256);
-    return gpowInt(Node::gfBase, a);
+    assert(a < 256);
+    return gfTables().exp[a];
 }
 
 
@@ -2044,22 +2078,10 @@ Node & glog(Node & n) {
 }
 
 
+// Note: log(0) and log(1) are 0
 uint64_t glogInt(uint64_t a) {
-    // ...
-    if (a == 0) {
-        return 0;
-    }
-    if (a == 1) {
-        return 0;
-    }
-    uint64_t v = a;
-    while (true) {
-        uint64_t e = gexpInt(v);
-        if (e == a) {
-            return v;
-        }
-        v = e;
-    }
+    assert(a < 256);
+    return gfTables().log[a];
 }
 
 
