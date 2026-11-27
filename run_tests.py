@@ -206,6 +206,12 @@ g_m = vmsi.inputGate(m)
 g_masked = vmsi.xorGate(g_u0, g_m)
 assert vmsi.checkSecurity(1, False, "ni", g_masked, g_u1)[0] == 0
 assert vmsi.checkSecurity(1, False, "ni", vmsi.xorGate(g_u0, g_u1), g_u1)[0] > 0
+assert vmsi.checkSecurity(1, False, "ni", g_masked, g_u1, noFalsePositive=True)[0] == 0
+try:
+    vmsi.checkSecurity(1, False, "ni", g_masked, g_u1, noFalsePositiv=True)
+    assert False, "checkSecurity should reject unknown keyword arguments"
+except TypeError:
+    pass
 
 # 5. Cleanup and symbol reuse
 vmsi.verifMSICleanup()
@@ -464,6 +470,12 @@ def main() -> int:
         help="Maximum security order for hardware benchmarks when -b is used (default: 1)",
     )
     parser.add_argument(
+        "--sanitize",
+        action="store_true",
+        help="Build the library and the tests with AddressSanitizer and UndefinedBehaviorSanitizer "
+        "(make SANITIZE=1) and fail on any reported error; the Python bindings test is skipped",
+    )
+    parser.add_argument(
         "--strict",
         action="store_true",
         help="Treat tests without assertions (NO_ASSERT) as failures",
@@ -477,6 +489,14 @@ def main() -> int:
     args = parser.parse_args()
 
     start_time = time.perf_counter()
+
+    # Inherited by make (library, test suites) and by the test binaries
+    os.environ["SANITIZE"] = "1" if args.sanitize else "0"
+    if args.sanitize:
+        # Leaks are not checked: nodes are intentionally kept until the end of the program
+        os.environ.setdefault("ASAN_OPTIONS", "detect_leaks=0:abort_on_error=0")
+        os.environ.setdefault("UBSAN_OPTIONS", "halt_on_error=1:print_stacktrace=1")
+        args.no_python = True
 
     if not args.no_build:
         if not build_library(args.jobs, args.verbose):

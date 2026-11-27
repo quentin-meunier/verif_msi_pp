@@ -1114,6 +1114,23 @@ int32_t checkSecurity(int32_t order, bool withGlitches, SecurityProperty secProp
         exit(EXIT_FAILURE);
     }
 
+    // With n shares, a tuple of n probes (one per share) can always recover the secret:
+    // the gadget cannot be secure at an order >= n
+    {
+        std::set<Node *> secrets;
+        for (const auto & gate : gatesToVerify) {
+            if (gate->nature == GATE && gate->op == INPUT && gate->symbExp->nature == SYMB && gate->symbExp->symbType == 'A') {
+                secrets.insert(&Sharing::getSecret(*gate->symbExp));
+            }
+        }
+        for (const auto & secret : secrets) {
+            int32_t nbShares = Sharing::getNbShares(*secret);
+            if (order >= nbShares) {
+                std::cerr << "# Warning: the verification order (" << order << ") is greater than or equal to the number of shares (" << nbShares << ") of secret " << *secret << ": the gadget cannot be secure at this order" << std::endl;
+            }
+        }
+    }
+
     if (verbose) {
         std::cout << "# Reachable gates (" << gatesToVerify.size() << "): " << setGatesNumStr(gatesToVerify) << std::endl;
     }

@@ -378,7 +378,7 @@ HWElement & genericGmul(HWElement & child0, HWElement & child1) {
     }
 
     if (order >= %d) {
-        std::cerr << "*** Error: the order of verification (%d) must be less than the number of shares (%d)" << std::endl;
+        std::cerr << "*** Error: the order of verification (" << order << ") must be less than the number of shares (%d)" << std::endl;
         exit(1);
     } 
 
@@ -398,7 +398,7 @@ HWElement & genericGmul(HWElement & child0, HWElement & child1) {
     return 0;
 }
 
-''' % (self.nbShares, self.nbShares, self.order, self.benchmark, self.nbShares)
+''' % (self.nbShares, self.nbShares, self.benchmark, self.nbShares)
 
         return content
 

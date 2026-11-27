@@ -81,7 +81,22 @@ void bindDumpCircuit(const char * filename, py::args & outputs) {
 }
 
 
-py::tuple bindCheckSecurity(int32_t order, bool withGlitches, const std::string & secProp, py::args & outputs) {
+// checkSecurity(order, withGlitches, secProp, *outputs, noFalsePositive=False, verbose=False)
+py::tuple bindCheckSecurity(int32_t order, bool withGlitches, const std::string & secProp, py::args & outputs, const py::kwargs & kwargs) {
+    bool noFalsePositive = false;
+    bool verbose = false;
+    for (const auto & [key, value] : kwargs) {
+        std::string k = py::cast<std::string>(key);
+        if (k == "noFalsePositive") {
+            noFalsePositive = py::cast<bool>(value);
+        }
+        else if (k == "verbose") {
+            verbose = py::cast<bool>(value);
+        }
+        else {
+            throw py::type_error("checkSecurity() got an unexpected keyword argument '" + k + "' (expected: noFalsePositive, verbose)");
+        }
+    }
     SecurityProperty sp = PROP_NONE;
     int32_t nbCheck;
     if (secProp == "tps") {
@@ -126,7 +141,7 @@ py::tuple bindCheckSecurity(int32_t order, bool withGlitches, const std::string 
     }
 
     int32_t nbLeak;
-    nbLeak = checkSecurity(order, withGlitches, sp, cppOutputList, false, &nbCheck);
+    nbLeak = checkSecurity(order, withGlitches, sp, cppOutputList, noFalsePositive, &nbCheck, verbose);
     return py::make_tuple(nbLeak, nbCheck);
 }
 
