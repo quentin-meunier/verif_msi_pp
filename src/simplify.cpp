@@ -148,6 +148,39 @@ static bool mergeWithChildrenIfPossible(NodeOp op, std::vector<Node *> & childre
 //       This case can be added if it is encountered
 // FIXME: propagate in verif_msi
 static bool mergeConcatChildren(NodeOp op, std::vector<Node *> & children, NodeOp * newOp, bool usbv) {
+    // In a '&' or a '|', an operand ~Concat(x, y) is considered as Concat(~x, ~y) when there is at
+    // least another (non complemented) Concat or constant operand to merge with, so that the
+    // operation is distributed on the Concat (e.g. ~a & b with single bit variables).
+    // The canonical form ~Concat(...) is kept otherwise: in particular, if all the operands are
+    // ~Concat(...), De Morgan's law gives ~(Concat(...) | Concat(...)) as before.
+    // In a '^', the '~' of the operands have already been moved above the '^'
+    bool notConcatModified = false;
+    if (op == BAND or op == BOR) {
+        bool plainConcatPresent = false;
+        bool notConcatPresent = false;
+        for (const auto & c : children) {
+            if (c->op == CONCAT or c->nature == CONST) {
+                plainConcatPresent = true;
+            }
+            else if (c->op == BNOT and c->children->at(0)->op == CONCAT) {
+                notConcatPresent = true;
+            }
+        }
+        if (notConcatPresent and plainConcatPresent) {
+            for (int32_t i = 0; i < (int32_t) children.size(); i += 1) {
+                Node * c = children[i];
+                if (c->op == BNOT and c->children->at(0)->op == CONCAT) {
+                    std::vector<Node *> l;
+                    for (const auto & cc : *c->children->at(0)->children) {
+                        l.push_back(&simplifyCore(Node::OpNode(BNOT, {cc}), usbv));
+                    }
+                    children[i] = &simplifyCore(Node::OpNode(CONCAT, l), usbv);
+                    notConcatModified = true;
+                }
+            }
+        }
+    }
+
     std::vector<int> concatChildrenIdx;
     bool concatPresent = false;
     for (int i = 0; i < (int) children.size(); i += 1) {
@@ -403,7 +436,7 @@ static bool mergeConcatChildren(NodeOp op, std::vector<Node *> & children, NodeO
         }
     }
 
-    return false;
+    return notConcatModified;
 }
 
 
