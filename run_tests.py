@@ -75,7 +75,7 @@ def run_cmd(
 
 
 def build_library(jobs: int, verbose: bool) -> bool:
-    print("==> Building VerifMSI++ library...")
+    print("# Building VerifMSI++ library...")
     res = run_cmd(["make", f"-j{jobs}"], cwd=ROOT_DIR)
     if res.returncode != 0:
         print(res.stdout)
@@ -260,7 +260,7 @@ def run_hw_benchmarks(
     jobs: int, max_order: int, timeout: float, verbose: bool
 ) -> List[TestResult]:
     """Compiles and runs hardware benchmarks against benchmarks/hw/test_env/dico_ref.py."""
-    print(f"\n==> Running Hardware Benchmarks (benchmarks/hw, max_order={max_order})...")
+    print(f"\n# Running Hardware Benchmarks (benchmarks/hw, max_order={max_order})...")
     test_env_dir = ROOT_DIR / "benchmarks" / "hw" / "test_env"
     sys.path.insert(0, str(test_env_dir))
     from dico_ref import refResult  # type: ignore

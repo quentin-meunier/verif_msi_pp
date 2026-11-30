@@ -330,7 +330,6 @@ enum class FastOp : uint8_t {
     UMINUS,
     EXTRACT,
     ZEXT,
-    SEXT,
     CONCAT,
     ARRAY
 };
@@ -496,12 +495,6 @@ class FastCircuit {
             instr.inReg2 = childRegs[1];
             isBitsliceable = false;
             break;
-        case SEXT:
-            instr.op = FastOp::SEXT;
-            instr.inReg1 = childRegs[0];
-            instr.inReg2 = childRegs[1];
-            isBitsliceable = false;
-            break;
         case CONCAT:
             instr.op = FastOp::CONCAT;
             instr.multiIn = std::move(childRegs);
@@ -659,17 +652,6 @@ class FastCircuit {
             case FastOp::ZEXT:
                 regs[instr.outReg] = regs[instr.inReg2];
                 break;
-            case FastOp::SEXT: {
-                uint64_t val = regs[instr.inReg2];
-                int32_t origW = instr.inReg1;
-                bool sign = (val >> (origW - 1)) & 1;
-                if (sign) {
-                    uint64_t top = (1ULL << instr.width) - (1ULL << origW);
-                    val |= top;
-                }
-                regs[instr.outReg] = val;
-                break;
-            }
             case FastOp::CONCAT: {
                 uint64_t val = 0;
                 int32_t shift = 0;
@@ -859,6 +841,88 @@ static void fastGetDistrib(const FastCircuit & fc, const std::vector<int32_t> & 
 }
 
 
+static void collectSymbols(Node & n, std::set<Node *> & visited, std::set<Node *> & symbols) {
+    if (!visited.insert(&n).second) {
+        return;
+    }
+    if (n.nature == SYMB) {
+        symbols.insert(&n);
+    }
+    else if (n.children != NULL) {
+        for (const auto & c : *n.children) {
+            collectSymbols(*c, visited, symbols);
+        }
+    }
+}
+
+
+// Converts values given on the variables of a bit decomposition (bitValues: single-bit
+// symbols such as x#3, or 1-bit symbols) into word values for all the symbols of exps:
+// - the value of a symbol is rebuilt from the values of its bits; bits which do not appear
+//   (e.g. removed by simplification) and symbols without any bit value are set to 0;
+// - a share without value (shares are replaced by secrets and masks in some evaluations) is
+//   given the value of its pseudo-share expression, so that getExpValue can be called on exps
+static void bitValuesToWordValues(const std::vector<Node *> & exps, const std::map<Node *, Node *> & bitValues, std::map<Node *, Node *> & res) {
+    std::set<Node *> visited;
+    std::set<Node *> symbols;
+    for (const auto & e : exps) {
+        collectSymbols(*e, visited, symbols);
+    }
+    // Symbols used by the pseudo-share expressions of the shares
+    std::set<Node *> shares;
+    for (const auto & symb : symbols) {
+        if (Sharing::isShare(*symb)) {
+            shares.insert(symb);
+        }
+    }
+    for (const auto & sh : shares) {
+        collectSymbols(*Sharing::getShareInfo(*sh).pseudoShareEq, visited, symbols);
+    }
+
+    std::map<Node *, std::vector<uint64_t>> words;
+    for (const auto & symb : symbols) {
+        words[symb].assign((symb->width + 63) / 64, 0);
+    }
+    std::set<Node *> valued;
+    for (const auto & [var, val] : bitValues) {
+        Node * symb = var;
+        int32_t bit = 0;
+        if (Sharing::isBit(*var)) {
+            const BitInfo & bi = Sharing::getBitInfo(*var);
+            symb = bi.orig;
+            bit = bi.bit;
+        }
+        std::vector<uint64_t> & w = words[symb];
+        if (w.empty()) {
+            w.assign((symb->width + 63) / 64, 0);
+        }
+        if (var->width == 1) {
+            w[bit / 64] |= (val->cst[0] & 1ULL) << (bit % 64);
+        }
+        else {
+            assert(var == symb);
+            for (int32_t i = 0; i < val->nlimbs; i += 1) {
+                w[i] = val->cst[i];
+            }
+        }
+        valued.insert(symb);
+    }
+
+    res.clear();
+    for (auto & [symb, w] : words) {
+        if (!valued.contains(symb) && Sharing::isShare(*symb)) {
+            continue;
+        }
+        res[symb] = &Const(w.data(), (int32_t) w.size(), symb->width);
+    }
+    for (const auto & sh : shares) {
+        if (!valued.contains(sh)) {
+            res[sh] = &getExpValue(*Sharing::getShareInfo(*sh).pseudoShareEq, res);
+        }
+    }
+}
+
+
 static bool fastCompareExpsWithExevRec(const FastCircuit & fc0, const FastCircuit & fc1, const std::vector<int32_t> & varRegs0, const std::vector<int32_t> & varRegs1, const std::vector<Node *> & allVars, int32_t idx, uint64_t * regs0, uint64_t * regs1, std::map<Node *, Node *> & res, uint64_t * v0, uint64_t * v1) {
     if (idx < (int32_t) allVars.size()) {
         Node & var = *allVars[idx];
@@ -944,57 +1008,26 @@ bool compareExpsWithExev(Node & e0, Node & e1, std::map<Node *, Node *> & res, u
     std::vector<uint64_t> regs0(fc0.numRegs, 0);
     std::vector<uint64_t> regs1(fc1.numRegs, 0);
 
-    fastCompareExpsWithExevRec(fc0, fc1, varRegs0, varRegs1, allVarsVec, 0, regs0.data(), regs1.data(), res, v0, v1);
-    return res.size() == 0;
-}
-
-
-static void collectSymbols(Node & n, std::set<Node *> & visited, std::set<Node *> & symbols) {
-    if (!visited.insert(&n).second) {
-        return;
+    std::map<Node *, Node *> bitRes;
+    fastCompareExpsWithExevRec(fc0, fc1, varRegs0, varRegs1, allVarsVec, 0, regs0.data(), regs1.data(), bitRes, v0, v1);
+    if (bitRes.size() == 0) {
+        res.clear();
+        return true;
     }
-    if (n.nature == SYMB) {
-        symbols.insert(&n);
-    }
-    else if (n.children != NULL) {
-        for (const auto & c : *n.children) {
-            collectSymbols(*c, visited, symbols);
-        }
-    }
+    bitValuesToWordValues({&e0, &e1}, bitRes, res);
+    return false;
 }
 
 
 // Fills inputs with the word value of each input symbol of e, from the values of the
 // bit variables of the bit decomposition (variables in regs at varRegs, with the given lane
-// for bitsliced evaluation). The bits of a symbol which do not appear after simplification
-// (and the symbols of e which do not appear at all) are set to 0
+// for bitsliced evaluation)
 static void fillInputsFromBitVars(Node & e, const std::vector<Node *> & vars, const std::vector<int32_t> & varRegs, const uint64_t * regs, int32_t lane, std::map<Node *, Node *> & inputs) {
-    std::map<Node *, std::vector<uint64_t>> words;
-    std::set<Node *> visited;
-    std::set<Node *> symbols;
-    collectSymbols(e, visited, symbols);
-    for (const auto & symb : symbols) {
-        words[symb].assign((symb->width + 63) / 64, 0);
-    }
+    std::map<Node *, Node *> bitValues;
     for (size_t i = 0; i < vars.size(); i += 1) {
-        uint64_t bitVal = (regs[varRegs[i]] >> lane) & 1ULL;
-        Node * symb = vars[i];
-        int32_t bit = 0;
-        if (Sharing::isBit(*symb)) {
-            const BitInfo & bi = Sharing::getBitInfo(*symb);
-            symb = bi.orig;
-            bit = bi.bit;
-        }
-        std::vector<uint64_t> & w = words[symb];
-        if (w.empty()) {
-            w.assign((symb->width + 63) / 64, 0);
-        }
-        w[bit / 64] |= bitVal << (bit % 64);
+        bitValues[vars[i]] = &Const((regs[varRegs[i]] >> lane) & 1ULL, 1);
     }
-    inputs.clear();
-    for (auto & [symb, w] : words) {
-        inputs[symb] = &Const(w.data(), (int32_t) w.size(), symb->width);
-    }
+    bitValuesToWordValues({&e}, bitValues, inputs);
 }
 
 
@@ -1174,11 +1207,12 @@ bool compareExpsWithRandev(Node & e0, Node & e1, int32_t nbEval, std::map<Node *
         uint64_t val0 = fc0.eval_scalar(regs0.data());
         uint64_t val1 = fc1.eval_scalar(regs1.data());
         if (val0 != val1) {
-            res.clear();
+            std::map<Node *, Node *> bitRes;
             for (size_t vi = 0; vi < allVarsVec.size(); vi += 1) {
                 uint64_t v = (varRegs0[vi] >= 0) ? regs0[varRegs0[vi]] : regs1[varRegs1[vi]];
-                res[allVarsVec[vi]] = &Const(v, allVarsVec[vi]->width);
+                bitRes[allVarsVec[vi]] = &Const(v, allVarsVec[vi]->width);
             }
+            bitValuesToWordValues({&e0, &e1}, bitRes, res);
             v0[0] = val0;
             v1[0] = val1;
             return false;
