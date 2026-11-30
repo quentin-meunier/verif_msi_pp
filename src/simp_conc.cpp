@@ -205,3 +205,4 @@ Node * extendedMergeConcatExtract(std::vector<Node *> & children, bool * ok) {
 
 
 // FIXME: set temporary mode and delete temporary nodes?
+

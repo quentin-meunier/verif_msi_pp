@@ -925,6 +925,25 @@ Node & Node::operator-() {
 }
 
 
+// Shift amount to use for a constant amount given as a node: shifting by more than
+// the width gives the same result as shifting by width + 1 (which keeps the warning),
+// and avoids an overflow when the amount does not fit in an int32_t
+static int32_t clampShiftAmount(uint64_t amount, int32_t width) {
+    if (amount > (uint64_t) width) {
+        return width + 1;
+    }
+    return (int32_t) amount;
+}
+
+
+static void checkShiftAmount(int32_t shval) {
+    if (shval < 0) {
+        std::cerr << "*** Error: negative shift value (" << shval << ")" << std::endl;
+        exit(EXIT_FAILURE);
+    }
+}
+
+
 // We guaranty that the node used for the shift value is always identical for a given amount
 // In particular, it does not depend on the width of this value (which can be non-existant)
 Node & Node::operator<<(Node & other) {
@@ -932,11 +951,12 @@ Node & Node::operator<<(Node & other) {
         return Node::OpNode(SLSHL, {this, &other});
     }
     assert(other.nlimbs == 1);
-    return *this << other.cst[0];
+    return *this << clampShiftAmount(other.cst[0], width);
 }
 
 
 Node & Node::operator<<(int32_t shval) {
+    checkShiftAmount(shval);
     if (shval > width) {
         std::cout << "*** Warning: shift value (" << shval << ") > bit width of expression (" << width << ")" << std::endl;
     }
@@ -985,12 +1005,13 @@ Node & Node::operator>>(Node & other) {
         return Node::OpNode(SASHR, {this, &other});
     }
     assert(other.nlimbs == 1);
-    return *this >> other.cst[0];
+    return *this >> clampShiftAmount(other.cst[0], width);
 }
 
 
 Node & Node::operator>>(int32_t shval) {
     // Arith Shift Right
+    checkShiftAmount(shval);
     if (shval > width) {
         std::cout << "*** Warning: shift value (" << shval << ") > bit width of expression (" << width << ")" << std::endl;
     }
@@ -1043,11 +1064,12 @@ Node & LShR(Node & child, Node & shval) {
     if (shval.nature != CONST) {
         return Node::OpNode(SLSHR, {&child, &shval});
     }
-    return LShR(child, shval.cst[0]);
+    return LShR(child, clampShiftAmount(shval.cst[0], child.width));
 }
 
 
 Node & LShR(Node & child, int32_t shval) {
+    checkShiftAmount(shval);
     int32_t width = child.width;
     if (shval > width) {
         std::cout << "*** Warning: shift value (" << shval << ") > bit width of expression (" << width << ")" << std::endl;
