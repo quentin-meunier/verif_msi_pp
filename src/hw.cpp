@@ -15,6 +15,7 @@ Author(s): Quentin L. Meunier
 #include <set>
 
 
+#include "context.hpp"
 #include "hw.hpp"
 #include "config.hpp"
 #include "node.hpp"
@@ -28,9 +29,9 @@ Author(s): Quentin L. Meunier
 namespace vmsi {
 
 HWElement::HWElement() {
-    num = nodeNum;
-    nodeNum += 1;
-    allHWElements.insert(this);
+    num = ctx().hwNodeNum;
+    ctx().hwNodeNum += 1;
+    ctx().allHWElements.insert(this);
 }
 
 
@@ -41,12 +42,12 @@ HWElement::~HWElement() {
 
 
 void HWElement::cleanup() {
-    for (const auto & hwe : allHWElements) {
+    for (const auto & hwe : ctx().allHWElements) {
         delete hwe;
     }
-    allHWElements.clear();
-    nodeNum = 0;
-    nbNIcalls = 0;
+    ctx().allHWElements.clear();
+    ctx().hwNodeNum = 0;
+    ctx().nbNIcalls = 0;
 }
 
 
@@ -483,7 +484,7 @@ static bool bartheOpt(std::set<HWElement *> & gatesToVerify, int32_t order, bool
         std::vector<Node *> yVec(y.begin(), y.end());
         Node & conc = Concat(yVec);
         bool res = checkProp(conc, order);
-        HWElement::nbNIcalls += 1;
+        ctx().nbNIcalls += 1;
         e.erase(&elem);
         if (res) {
             extend(y, e);
@@ -564,7 +565,7 @@ static bool bartheOpt(std::set<HWElement *> & gatesToVerify, int32_t order, bool
             std::vector<Node *> zVec(z.begin(), z.end());
             Node & conc = Concat(zVec);
             bool h = checkProp(conc, order);
-            HWElement::nbNIcalls += 1;
+            ctx().nbNIcalls += 1;
             if (!h) {
                 localPrint("# checkProp(x, y) returned false");
                 return false;
@@ -620,8 +621,8 @@ static bool bartheOpt(std::set<HWElement *> & gatesToVerify, int32_t order, bool
     std::set<Node *> s;
     bool res = check(s, order, reducedGatesExp, 0);
     std::cout << "# Res for Barthe Algo: " << res << std::endl;
-    std::cout << "# Nb. NI calls: " <<  HWElement::nbNIcalls << std::endl;
-    *nbCheck = HWElement::nbNIcalls;
+    std::cout << "# Nb. NI calls: " <<  ctx().nbNIcalls << std::endl;
+    *nbCheck = ctx().nbNIcalls;
     if (res) {
         return false;
     }

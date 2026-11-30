@@ -11,6 +11,7 @@ Author(s): Quentin L. Meunier
 #include <algorithm>
 
 
+#include "context.hpp"
 #include "simplify.hpp"
 #include "config.hpp"
 #include "node.hpp"
@@ -787,7 +788,7 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
 
         bool canCacheOnNode = true;
         #if MEMORY_STRATEGY == DELETE_NODES
-            if (Node::modeTempNode && !Node::toDelete.contains(&node) && Node::toDelete.contains(&simpEq)) {
+            if (ctx().modeTempNode && !ctx().toDelete.contains(&node) && ctx().toDelete.contains(&simpEq)) {
                 canCacheOnNode = false;
             }
         #endif

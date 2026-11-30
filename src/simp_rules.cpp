@@ -17,6 +17,7 @@ Author(s): Quentin L. Meunier
 
 #include "simp_rules.hpp"
 #include "config.hpp"
+#include "context.hpp"
 #include "node.hpp"
 #include "simplify.hpp"
 #include "concrev.hpp"
@@ -24,11 +25,25 @@ Author(s): Quentin L. Meunier
 
 namespace vmsi {
 
-static std::map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, std::set<std::tuple<Node *, Node *>>> allRules;
+using RuleMap = std::map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, std::set<std::tuple<Node *, Node *>>>;
+
+// State of the module, stored in the current context
+struct SimpRulesState : ModuleState {
+    RuleMap allRules;
+};
+
+
+static RuleMap & allRules() {
+    std::unique_ptr<ModuleState> & st = ctx().simpRulesState;
+    if (st == nullptr) {
+        st = std::make_unique<SimpRulesState>();
+    }
+    return static_cast<SimpRulesState &>(*st).allRules;
+}
 
 
 void clearSimpRules() {
-    allRules.clear();
+    ctx().simpRulesState.reset();
 }
 
 
@@ -300,17 +315,17 @@ void addGenericSimpRule(Node & s, Node & t) {
 #if 1
     std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> key {sss.h[0], sss.h[1], sss.h[2], sss.h[3]};
     std::tuple<Node*, Node*> val {&ss, &t};
-    if (allRules.contains(key)) {
-        allRules[key].insert(val);
+    if (allRules().contains(key)) {
+        allRules()[key].insert(val);
     }
     else {
         std::set<std::tuple<Node *, Node *>> newSet;
         newSet.insert(val);
-        allRules.emplace(key, newSet);
+        allRules().emplace(key, newSet);
     }
     std::cout << "# Adding key : " << std::get<0>(key) << " -> (" << s << " -> " << t << ")" << std::endl;
 #else
-    allRules.emplace(std::piecewise_construct, std::forward_as_tuple(ss.h[0], ss.h[1], ss.h[2], ss.h[3]), std::forward_as_tuple(&s, &t));
+    allRules().emplace(std::piecewise_construct, std::forward_as_tuple(ss.h[0], ss.h[1], ss.h[2], ss.h[3]), std::forward_as_tuple(&s, &t));
 #endif
     addSpecificSimpRule(s, t);
 }
@@ -323,7 +338,8 @@ Node & getEquiv(Node & e) {
 
 
 Node & getEquiv(Node & e, bool * found) {
-    if (allRules.size() == 0) {
+    // No rule: avoids creating the state of the module
+    if (ctx().simpRulesState == nullptr || allRules().size() == 0) {
         *found = false;
         return e;
     }
@@ -334,9 +350,9 @@ Node & getEquiv(Node & e, bool * found) {
     std::cout << "# e   : " << e << std::endl;
     std::cout << "# es  : " << es << std::endl;
     std::cout << "# Key : " << std::hex << std::get<0>(key) << std::dec << std::endl;
-    if (allRules.contains(key)) {
+    if (allRules().contains(key)) {
         std::cout << "# hash found" << std::endl;
-        std::set<std::tuple<Node *, Node *>> rules = allRules[key];
+        std::set<std::tuple<Node *, Node *>> rules = allRules()[key];
         for (const auto & rule : rules) {
             Node * res = copyExp(&e, std::get<0>(rule), std::get<1>(rule));
             if (res != NULL) {

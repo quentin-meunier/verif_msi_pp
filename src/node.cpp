@@ -13,6 +13,7 @@ Author(s): Quentin L. Meunier
 #include <sstream>
 #include <iomanip>
 
+#include "context.hpp"
 #include "node.hpp"
 #include "config.hpp"
 #include "arrayexp.hpp"
@@ -40,8 +41,8 @@ static void checkWidth8(const char * opStr, const Node & n) {
 }
 
 Node::Node() {
-    num = nodeNum;
-    nodeNum += 1;
+    num = ctx().nodeNum;
+    ctx().nodeNum += 1;
     width = 0;
     children = NULL;
     symb = NULL;
@@ -91,66 +92,66 @@ Node::~Node() {
 
 
 void Node::setModeTemporaryNodes() {
-    Node::modeTempNode = true;
+    ctx().modeTempNode = true;
 }
 
 
 void Node::setModePermanentNodes() {
-    Node::modeTempNode = false;
+    ctx().modeTempNode = false;
 #if MEMORY_STRATEGY == DELETE_NODES
-    for (const auto & node : toDelete) {
+    for (const auto & node : ctx().toDelete) {
         delete node;
     }
-    toDelete.clear();
+    ctx().toDelete.clear();
 #endif
 }
 
 
 void Node::cleanup() {
-    for (const auto & node : toDelete) {
+    for (const auto & node : ctx().toDelete) {
         delete node;
     }
-    toDelete.clear();
-    modeTempNode = false;
+    ctx().toDelete.clear();
+    ctx().modeTempNode = false;
 
-    for (const auto & n : opNodes) {
+    for (const auto & n : ctx().opNodes) {
         delete n;
     }
-    opNodes.clear();
-    cache.clear();
+    ctx().opNodes.clear();
+    ctx().cache.clear();
 
-    for (const auto & [s, symbNode] : symb2node) {
+    for (const auto & [s, symbNode] : ctx().symb2node) {
         delete symbNode;
     }
-    symb2node.clear();
+    ctx().symb2node.clear();
 
-    for (const auto & [w, m] : cst2node) {
+    for (const auto & [w, m] : ctx().cst2node) {
         for (const auto & [v, cstNode] : m) {
             delete cstNode;
         }
     }
-    cst2node.clear();
+    ctx().cst2node.clear();
 
-    for (const auto & [h, cstNode] : bigCst2node) {
+    for (const auto & [h, cstNode] : ctx().bigCst2node) {
         delete cstNode;
     }
-    bigCst2node.clear();
+    ctx().bigCst2node.clear();
 
-    for (const auto & [s, strNode] : str2node) {
+    for (const auto & [s, strNode] : ctx().str2node) {
         delete strNode;
     }
-    str2node.clear();
+    ctx().str2node.clear();
 
-    secretShared.clear();
-    symbolsByName.clear();
+    ctx().secretShared.clear();
+    ctx().symbolsByName.clear();
     Sharing::cleanup();
-    nodeNum = 0;
+    ctx().nodeNum = 0;
 }
 
 
 Node & Node::SymbNode(const std::string & symb, char symbType, int32_t width, int32_t shareNum, Node * origSecret, Node * pseudoShareEq) {
-    if (symb2node.contains(symb)) {
-        return *symb2node[symb];
+    if (ctx().symb2node.contains(symb)) {
+        return *ctx().symb2node[symb];
     }
     assert(symbType != 'A' or origSecret != NULL);
     assert(symbType != 'A' or pseudoShareEq != NULL);
@@ -172,15 +173,15 @@ Node & Node::SymbNode(const std::string & symb, char symbType, int32_t width, in
     SHA256 sha;
     sha.update(symb);
     sha.digest(n->h);
-    symb2node[symb] = n;
+    ctx().symb2node[symb] = n;
     return *n;
 }
 
 
 Node & Node::ConstNode(uint64_t cst, int32_t width, bool extendMSB) {
     if (width <= 64) {
-        auto itW = cst2node.find(width);
-        if (itW != cst2node.end()) {
+        auto itW = ctx().cst2node.find(width);
+        if (itW != ctx().cst2node.end()) {
             auto itC = itW->second.find(cst);
             if (itC != itW->second.end()) {
                 return *itC->second;
@@ -197,7 +198,7 @@ Node & Node::ConstNode(uint64_t cst, int32_t width, bool extendMSB) {
         sha.update(reinterpret_cast<const uint8_t *>(&width), sizeof(width));
         sha.update(reinterpret_cast<const uint8_t *>(&cst), sizeof(cst));
         sha.digest(n->h);
-        cst2node[width].emplace(cst, n);
+        ctx().cst2node[width].emplace(cst, n);
         return *n;
     }
     else {
@@ -235,12 +236,12 @@ Node & Node::ConstNode(uint64_t * cst, int32_t nlimbs, int32_t width) {
     uint64_t h[4];
     sha.digest(h);
     std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> t{h[0], h[1], h[2], h[3]};
-    auto it = bigCst2node.find(t);
-    if (it != bigCst2node.end()) {
+    auto it = ctx().bigCst2node.find(t);
+    if (it != ctx().bigCst2node.end()) {
         return *it->second;
     }
     Node * n = new Node();
-    bigCst2node.emplace(t, n);
+    ctx().bigCst2node.emplace(t, n);
 
     n->nature = CONST;
     n->nlimbs = nlimbs;
@@ -263,8 +264,8 @@ Node & Node::ConstNodeAuto(uint64_t cst) {
 
 
 Node & Node::StrNode(const std::string & s) {
-    if (str2node.contains(s)) {
-        return *str2node[s];
+    if (ctx().str2node.contains(s)) {
+        return *ctx().str2node[s];
     }
     Node * n = new Node();
     n->nature = STR;
@@ -273,7 +274,7 @@ Node & Node::StrNode(const std::string & s) {
     SHA256 sha;
     sha.update(s);
     sha.digest(n->h);
-    str2node[s] = n;
+    ctx().str2node[s] = n;
     return *n;
 }
 
@@ -302,16 +303,16 @@ Node & Node::OpNode(NodeOp op, const std::vector<Node *> & children) {
     uint64_t h[4];
     sha.digest(h);
     std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> t{h[0], h[1], h[2], h[3]};
-    auto cacheIt = cache.find(t);
-    if (cacheIt != cache.end()) {
+    auto cacheIt = ctx().cache.find(t);
+    if (cacheIt != ctx().cache.end()) {
         return *cacheIt->second;
     }
     Node * n = new Node();
 #if MEMORY_STRATEGY == KEEP_NODES
-    cache.emplace(t, n);
+    ctx().cache.emplace(t, n);
 #else
-    if (!modeTempNode) {
-        cache.emplace(t, n);
+    if (!ctx().modeTempNode) {
+        ctx().cache.emplace(t, n);
     }
 #endif
 
@@ -545,15 +546,15 @@ Node & Node::OpNode(NodeOp op, const std::vector<Node *> & children) {
 
     // if node is neither a masking node nor a preserving node, currently masking masks and preserved masks are empty
 
-    if (modeTempNode) {
+    if (ctx().modeTempNode) {
 #if MEMORY_STRATEGY == DELETE_NODES
-        toDelete.insert(n);
+        ctx().toDelete.insert(n);
 #else
-        opNodes.insert(n);
+        ctx().opNodes.insert(n);
 #endif
     }
     else {
-        opNodes.insert(n);
+        ctx().opNodes.insert(n);
     }
 
     return *n;
@@ -1312,7 +1313,7 @@ Node & Symb(const char * symb, char symbType, int32_t width, int32_t shareNum, N
             exit(EXIT_FAILURE);
         }
     }
-    if (Node::symb2node.contains(s)) {
+    if (ctx().symb2node.contains(s)) {
         std::cerr << "*** Error: symbol " << s << " has already been defined" << std::endl;
         exit(EXIT_FAILURE);
     }
@@ -1710,7 +1711,7 @@ Node & Extract(Node & msbNode, Node & lsbNode, Node & child) {
     Node & n = Node::OpNode(EXTRACT, {&msbNode, &lsbNode, &child});
     if (msb == lsb) {
 #if MEMORY_STRATEGY == DELETE_NODES
-        if (!Node::modeTempNode || Node::toDelete.contains(&child) || !Node::toDelete.contains(&n)) {
+        if (!ctx().modeTempNode || ctx().toDelete.contains(&child) || !ctx().toDelete.contains(&n)) {
             child.extractBit[lsb] = &n;
         }
 #else

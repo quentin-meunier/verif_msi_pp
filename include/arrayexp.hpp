@@ -42,10 +42,7 @@ class ArrayExp {
     ArrayKind kind;
     bool maskPreserving; // true iff an access to the array preserves masking (permutation)
 
-    inline static std::map<std::string, ArrayExp *> allArrays;
-    inline static std::set<ArrayExp *> registeredArrays;
-    inline static std::map<std::string, ArrayExp *> registeredArraysByName;
-    inline static std::map<uint64_t, ArrayExp *> registeredArraysByAddr;
+    // The arrays are registered in the current context (context.hpp)
 
     ArrayExp(const std::string & name, int32_t inWidth, int32_t outWidth, bool isPermutation = false);
     ArrayExp(const std::string & name, int32_t inWidth, int32_t outWidth, uint64_t addr, int32_t size, std::function<Node &(Node &)> func, void * content, int32_t elemSize, bool isPermutation = false);

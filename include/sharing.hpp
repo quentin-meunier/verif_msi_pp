@@ -37,12 +37,7 @@ struct BitInfo {
 class Sharing {
 
     public:
-    // share -> (secret, share index, pseudo-share equivalent)
-    inline static std::unordered_map<const Node *, ShareInfo> shares;
-    // secret -> shares (real shares only)
-    inline static std::unordered_map<const Node *, std::vector<Node *>> secretShares;
-    // bit symbol -> (original symbol, bit index)
-    inline static std::unordered_map<const Node *, BitInfo> bits;
+    // The associations are stored in the current context (context.hpp)
 
     static void registerShare(const Node & share, Node & secret, int32_t shareNum, Node & pseudoShareEq);
     static void registerSecretShares(const Node & secret, const std::vector<Node *> & shares);

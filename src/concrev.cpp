@@ -19,6 +19,7 @@ Author(s): Quentin L. Meunier
 #include <string>
 #include <vector>
 
+#include "context.hpp"
 #include "arrayexp.hpp"
 #include "concrev.hpp"
 #include "node.hpp"
@@ -156,8 +157,8 @@ static Node & getExpValueRec(Node & node, std::map<Node *, Node *> & m, std::map
         std::string::size_type pos = node.symb->find('#');
         if (pos != std::string::npos) {
             std::string symb = node.symb->substr(0, pos);
-            auto it = Node::symb2node.find(symb);
-            if (it == Node::symb2node.end()) {
+            auto it = ctx().symb2node.find(symb);
+            if (it == ctx().symb2node.end()) {
                 std::cerr << "*** Error: No symbol named " << symb << " (base of bit symbol " << *node.symb << ")" << std::endl;
                 exit(EXIT_FAILURE);
             }
@@ -820,18 +821,30 @@ struct ExpValueCircuitCache {
     FastCircuit fc;
     std::vector<uint64_t> regs;
 };
-static ExpValueCircuitCache expValueCircuitCache;
+// State of the module, stored in the current context
+struct ConcrevState : ModuleState {
+    ExpValueCircuitCache expValueCircuitCache;
+};
+
+
+static ConcrevState & concrevState() {
+    std::unique_ptr<ModuleState> & st = ctx().concrevState;
+    if (st == nullptr) {
+        st = std::make_unique<ConcrevState>();
+    }
+    return static_cast<ConcrevState &>(*st);
+}
 
 
 void concrevCleanup() {
-    expValueCircuitCache = ExpValueCircuitCache();
+    ctx().concrevState.reset();
 }
 
 
 Node & getExpValue(Node & node, std::map<Node *, Node *> & m) {
     std::set<Node *> visited;
     if (node.nature == OP && canEvalWithFastCircuit(node, m, visited)) {
-        ExpValueCircuitCache & c = expValueCircuitCache;
+        ExpValueCircuitCache & c = concrevState().expValueCircuitCache;
         // The hash is also compared since a node can be deleted and its address reused
         if (c.node != &node || !std::equal(c.h, c.h + 4, node.h)) {
             c.node = &node;

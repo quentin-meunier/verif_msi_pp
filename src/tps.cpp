@@ -10,6 +10,7 @@ Author(s): Quentin L. Meunier
 #include <cassert>
 #include <unordered_map>
 
+#include "context.hpp"
 #include "tps.hpp"
 #include "node.hpp"
 #include "sharing.hpp"
@@ -45,8 +46,51 @@ std::string secProp2str(SecurityProperty secProp) {
 
 
 
-// Contents of the inverse arrays created by getInverseArray()
-static std::map<std::string, std::vector<uint8_t>> inverseArraysContent;
+struct ReplKey {
+    Node * node;
+    Node * selMask;
+    Node * childToReplace;
+    Node * maskInverse;
+    bool operator==(const ReplKey &) const = default;
+};
+
+
+struct ReplKeyHash {
+    size_t operator()(const ReplKey & k) const {
+        size_t h = std::hash<Node *>()(k.node);
+        h = h * 31 + std::hash<Node *>()(k.selMask);
+        h = h * 31 + std::hash<Node *>()(k.childToReplace);
+        h = h * 31 + std::hash<Node *>()(k.maskInverse);
+        return h;
+    }
+};
+
+
+using ReplMemo = std::unordered_map<ReplKey, Node *, ReplKeyHash>;
+
+
+// State of the module, stored in the current context
+struct TpsState : ModuleState {
+    // Contents of the inverse arrays created by getInverseArray()
+    std::map<std::string, std::vector<uint8_t>> inverseArraysContent;
+    #if MEMORY_STRATEGY == KEEP_NODES
+    // Memo of the replacements, kept between calls: the same replacement is often
+    // performed for several tuples (e.g. when checking a gadget).
+    // Only used for TPS: measured gains of up to 15% in time for TPS, but losses of
+    // about 10% for OPINI (the memo grows without bound).
+    // Only valid when nodes are never deleted; cleared by tpsCleanup()
+    ReplMemo replMemo;
+    #endif
+};
+
+
+static TpsState & tpsState() {
+    std::unique_ptr<ModuleState> & st = ctx().tpsState;
+    if (st == nullptr) {
+        st = std::make_unique<TpsState>();
+    }
+    return static_cast<TpsState &>(*st);
+}
 
 
 // Returns the array which is the inverse of the permutation arr, creating it if needed.
@@ -54,8 +98,8 @@ static std::map<std::string, std::vector<uint8_t>> inverseArraysContent;
 // a declared permutation without content
 static ArrayExp & getInverseArray(ArrayExp & arr) {
     std::string invName = arr.name + "_inv";
-    auto it = ArrayExp::allArrays.find(invName);
-    if (it != ArrayExp::allArrays.end()) {
+    auto it = ctx().allArrays.find(invName);
+    if (it != ctx().allArrays.end()) {
         return *it->second;
     }
     assert(arr.maskPreserving);
@@ -66,7 +110,7 @@ static ArrayExp & getInverseArray(ArrayExp & arr) {
         uint64_t nbElems = 1ULL << arr.inWidth;
         elemSize = arr.elemSize;
         size = (int32_t) (nbElems * elemSize);
-        std::vector<uint8_t> & buf = inverseArraysContent[invName];
+        std::vector<uint8_t> & buf = tpsState().inverseArraysContent[invName];
         buf.assign(size, 0);
         for (uint64_t i = 0; i < nbElems; i += 1) {
             uint64_t v = arr.getContent(i);
@@ -148,34 +192,7 @@ static Node & getMaskInverse(Node & ctr, Node & mask) {
 }
 
 
-struct ReplKey {
-    Node * node;
-    Node * selMask;
-    Node * childToReplace;
-    Node * maskInverse;
-    bool operator==(const ReplKey &) const = default;
-};
 
-
-struct ReplKeyHash {
-    size_t operator()(const ReplKey & k) const {
-        size_t h = std::hash<Node *>()(k.node);
-        h = h * 31 + std::hash<Node *>()(k.selMask);
-        h = h * 31 + std::hash<Node *>()(k.childToReplace);
-        h = h * 31 + std::hash<Node *>()(k.maskInverse);
-        return h;
-    }
-};
-
-
-using ReplMemo = std::unordered_map<ReplKey, Node *, ReplKeyHash>;
-
-#if MEMORY_STRATEGY == KEEP_NODES
-// Memo of the replacements, kept between calls: the same replacement is often
-// performed for several tuples (e.g. when checking a gadget).
-// Only valid when nodes are never deleted; cleared by tpsCleanup()
-static ReplMemo replMemo;
-#endif
 
 
 static Node & getReplacedGraphRec(Node & node, Node & selMask, Node & childToReplace, Node & maskInverse, ReplMemo & memo) {
@@ -212,21 +229,19 @@ static Node & getReplacedGraphRec(Node & node, Node & selMask, Node & childToRep
 
 
 // Replaces childToReplace by selMask, and the other occurrences of selMask by maskInverse
-static Node & getReplacedGraph(Node & node, Node & selMask, Node & childToReplace, Node & maskInverse) {
+static Node & getReplacedGraph(Node & node, Node & selMask, Node & childToReplace, Node & maskInverse, SecurityProperty secProp) {
     #if MEMORY_STRATEGY == KEEP_NODES
-    return getReplacedGraphRec(node, selMask, childToReplace, maskInverse, replMemo);
-    #else
+    if (secProp == TPS) {
+        return getReplacedGraphRec(node, selMask, childToReplace, maskInverse, tpsState().replMemo);
+    }
+    #endif
     ReplMemo memo;
     return getReplacedGraphRec(node, selMask, childToReplace, maskInverse, memo);
-    #endif
 }
 
 
 void tpsCleanup() {
-    #if MEMORY_STRATEGY == KEEP_NODES
-    replMemo.clear();
-    #endif
-    inverseArraysContent.clear();
+    ctx().tpsState.reset();
 }
 
 
@@ -555,7 +570,7 @@ static bool checkProperty(Node & nodeIn, SecurityProperty secProp, PropParams & 
         }
 
         masksTaken.insert(selMask);
-        node = &getReplacedGraph(*node, *selMask, *selCtr, *maskInverse);
+        node = &getReplacedGraph(*node, *selMask, *selCtr, *maskInverse, secProp);
 
         if (verbose) {
             std::cout << "# Replacing " << *selCtr << " with " << *selMask << std::endl;

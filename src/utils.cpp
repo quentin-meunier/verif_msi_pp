@@ -11,6 +11,7 @@ Author(s): Quentin L. Meunier
 #include <cassert>
 #include <sys/time.h>
 
+#include "context.hpp"
 #include "utils.hpp"
 #include "node.hpp"
 #include "arrayexp.hpp"
@@ -35,12 +36,12 @@ bool bitExpEnable() {
 void registerArray(std::string name, int32_t inWidth, int32_t outWidth, uint64_t addr, int32_t size, std::function<Node &(Node &)> func, void * content, int32_t elemSize, bool isPermutation) {
 
     if (addr != 0) {
-        if (ArrayExp::registeredArraysByAddr.contains(addr)) {
+        if (ctx().registeredArraysByAddr.contains(addr)) {
             std::cerr << "*** Error: Array with base address 0x" << std::hex << addr << std::dec << " already registered" << std::endl;
             exit(EXIT_FAILURE);
         }
         // Address ranges [addr, addr + size[ must not overlap, otherwise getArrayAndOffset may select the wrong array
-        for (const auto & [otherAddr, other] : ArrayExp::registeredArraysByAddr) {
+        for (const auto & [otherAddr, other] : ctx().registeredArraysByAddr) {
             uint64_t end = addr + (uint64_t) std::max(size, 1);
             uint64_t otherEnd = otherAddr + (uint64_t) std::max(other->size, 1);
             if (addr < otherEnd and otherAddr < end) {
@@ -50,7 +51,7 @@ void registerArray(std::string name, int32_t inWidth, int32_t outWidth, uint64_t
         }
     }
 
-    if (ArrayExp::registeredArraysByName.contains(name)) {
+    if (ctx().registeredArraysByName.contains(name)) {
         std::cerr << "*** Error: Array with name " << name << " already registered" << std::endl;
         exit(EXIT_FAILURE);
     }
@@ -68,17 +69,17 @@ void registerArray(std::string name, int32_t inWidth, int32_t outWidth, uint64_t
     ArrayExp * arr = new ArrayExp(name, inWidth, outWidth, addr, size, func, content, elemSize, isPermutation);
 
     if (addr != 0x0) {
-        ArrayExp::registeredArraysByAddr.emplace(addr, arr);
+        ctx().registeredArraysByAddr.emplace(addr, arr);
     }
-    ArrayExp::registeredArraysByName.emplace(name, arr);
-    ArrayExp::registeredArrays.insert(arr);
+    ctx().registeredArraysByName.emplace(name, arr);
+    ctx().registeredArrays.insert(arr);
 }
 
 
 
 static ArrayExp * findArrayByAddr(uint64_t addr) {
-    auto it = ArrayExp::registeredArraysByAddr.find(addr);
-    if (it == ArrayExp::registeredArraysByAddr.end()) {
+    auto it = ctx().registeredArraysByAddr.find(addr);
+    if (it == ctx().registeredArraysByAddr.end()) {
         std::cerr << "*** Error: No array registered at address 0x" << std::hex << addr << std::dec << std::endl;
         exit(EXIT_FAILURE);
     }
@@ -87,8 +88,8 @@ static ArrayExp * findArrayByAddr(uint64_t addr) {
 
 
 static ArrayExp * findArrayByName(const std::string & name) {
-    auto it = ArrayExp::registeredArraysByName.find(name);
-    if (it == ArrayExp::registeredArraysByName.end()) {
+    auto it = ctx().registeredArraysByName.find(name);
+    if (it == ctx().registeredArraysByName.end()) {
         std::cerr << "*** Error: No array registered with name " << name << std::endl;
         exit(EXIT_FAILURE);
     }
@@ -224,14 +225,14 @@ void checkResults(Node & res, Node & ref, bool usbv) {
 
 Node & symbol(std::string symb, char symbType, int32_t width) {
     Node & s = Symb(symb.c_str(), symbType, width, 0, NULL, NULL);
-    Node::symbolsByName.emplace(symb, &s);
+    ctx().symbolsByName.emplace(symb, &s);
     return s;
 }
 
 
 Node & getSymbolByName(std::string symb) {
-    auto it = Node::symbolsByName.find(symb);
-    if (it == Node::symbolsByName.end()) {
+    auto it = ctx().symbolsByName.find(symb);
+    if (it == ctx().symbolsByName.end()) {
         std::cerr << "*** Error: No symbol named " << symb << std::endl;
         exit(EXIT_FAILURE);
     }
@@ -397,11 +398,11 @@ std::vector<Node *> getRealShares(Node & s, int nbShares) {
         std::cerr << "*** Error: first parameter of function getRealShares() can only be a secret variable" << std::endl;
         exit(EXIT_FAILURE);
     }
-    if (Node::secretShared.contains(&s)) {
+    if (ctx().secretShared.contains(&s)) {
         std::cerr << "*** Error: Secret variable " << s << " has already been split into shares" << std::endl;
         exit(EXIT_FAILURE);
     }
-    Node::secretShared.insert(&s);
+    ctx().secretShared.insert(&s);
     std::vector<Node *> pseudoShares = getPseudoSharesInternal(s, nbShares);
     std::vector<Node *> res;
     for (int32_t i = 0; i < nbShares; i += 1) {
@@ -415,7 +416,7 @@ std::vector<Node *> getRealShares(Node & s, int nbShares) {
         }
 
         Node & a = SymbInternal(str, 'A', s.width, i, &s, pseudoShares[i]);
-        Node::symbolsByName.emplace(str, &a);
+        ctx().symbolsByName.emplace(str, &a);
         res.push_back(&a);
     }
     Sharing::registerSecretShares(s, res);
@@ -428,11 +429,11 @@ std::vector<Node *> getPseudoShares(Node & s, int nbShares) {
         std::cerr << "*** Error: first parameter of function getPseudoShares() can only be a secret variable" << std::endl;
         exit(EXIT_FAILURE);
     }
-    if (Node::secretShared.contains(&s)) {
+    if (ctx().secretShared.contains(&s)) {
         std::cerr << "*** Error: Secret variable " << s << " has already been split into shares" << std::endl;
         exit(EXIT_FAILURE);
     }
-    Node::secretShared.insert(&s);
+    ctx().secretShared.insert(&s);
     return getPseudoSharesInternal(s, nbShares);
 }
 
@@ -484,7 +485,7 @@ int32_t width(Node & e) {
 void printStats() {
     std::cout << "# Number of nodes per nature:" << std::endl;
     std::map<NodeOp, int64_t> m;
-    for (const auto & n : Node::opNodes) {
+    for (const auto & n : ctx().opNodes) {
         if (m.contains(n->op)) {
             m[n->op] += 1;
         }
@@ -495,12 +496,12 @@ void printStats() {
         //    std::cout << "#     " << *n << std::endl;
         //}
     }
-    int nbCstNodes = Node::bigCst2node.size();
-    for (const auto & [w, m] : Node::cst2node) {
+    int nbCstNodes = ctx().bigCst2node.size();
+    for (const auto & [w, m] : ctx().cst2node) {
         nbCstNodes += m.size();
     }
 
-    std::cout << "# Symb: " << Node::symb2node.size() << std::endl;
+    std::cout << "# Symb: " << ctx().symb2node.size() << std::endl;
     std::cout << "# Cst: " << nbCstNodes << std::endl;
     for (const auto & [e, v] : m) {
         std::cout << "# " << Node::op2strOp(e) << ": " << v << std::endl;
@@ -509,12 +510,7 @@ void printStats() {
 
 
 void verifMSICleanup() {
-    HWElement::cleanup();
-    ArrayExp::cleanup();
-    clearSimpRules();
-    tpsCleanup();
-    concrevCleanup();
-    Node::cleanup();
+    ctx().clear();
 }
 
 

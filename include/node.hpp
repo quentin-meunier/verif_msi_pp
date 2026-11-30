@@ -113,22 +113,11 @@ class Node {
     inline static const std::set<NodeOp> preserveMaskingOps = {BNOT, ARRAY, UMINUS};
     inline static const std::set<char> forbiddenChars = {'#', '@', '[', ']'};
     
-    inline static std::map<std::string, Node *> symb2node;
-    inline static std::unordered_map<int32_t, std::unordered_map<uint64_t, Node *>> cst2node;
-    inline static std::unordered_map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, Node *, HashTuple> bigCst2node;
-    inline static std::map<std::string, Node *> str2node;
-    inline static std::set<Node *> secretShared;
-    inline static std::map<std::string, Node *> symbolsByName;
-   
-    inline static int32_t nodeNum = 0;
+    // The nodes and symbols created are registered in the current context (context.hpp)
+
     inline static const int32_t gfBase = 3;
     inline static const int32_t gfIrr = 0x1b;
     inline static const std::set<int32_t> powersTwo = {1, 2, 4, 8, 16, 32, 64, 128};
-
-    inline static bool modeTempNode = false;
-    inline static std::set<Node *> toDelete;
-    inline static std::unordered_map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, Node *, HashTuple> cache;
-    inline static std::set<Node *> opNodes;
 
     std::vector<Node *> * children;
     std::string * symb;

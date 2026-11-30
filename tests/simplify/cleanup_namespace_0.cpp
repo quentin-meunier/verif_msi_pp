@@ -38,21 +38,21 @@ int main(void) {
     (void) bigExt;
     (void) bigSext;
     (void) subBig;
-    assert(!vmsi::Node::bigCst2node.empty());
+    assert(!vmsi::ctx().bigCst2node.empty());
 
-    assert(vmsi::Node::nodeNum > 0);
-    assert(vmsi::HWElement::nodeNum > 0);
+    assert(vmsi::ctx().nodeNum > 0);
+    assert(vmsi::ctx().hwNodeNum > 0);
 
     vmsi::verifMSICleanup();
 
-    assert(vmsi::Node::nodeNum == 0);
-    assert(vmsi::HWElement::nodeNum == 0);
-    assert(vmsi::Node::symb2node.empty());
-    assert(vmsi::Node::cst2node.empty());
-    assert(vmsi::Node::bigCst2node.empty());
-    assert(vmsi::Node::opNodes.empty());
-    assert(vmsi::ArrayExp::allArrays.empty());
-    assert(vmsi::HWElement::allHWElements.empty());
+    assert(vmsi::ctx().nodeNum == 0);
+    assert(vmsi::ctx().hwNodeNum == 0);
+    assert(vmsi::ctx().symb2node.empty());
+    assert(vmsi::ctx().cst2node.empty());
+    assert(vmsi::ctx().bigCst2node.empty());
+    assert(vmsi::ctx().opNodes.empty());
+    assert(vmsi::ctx().allArrays.empty());
+    assert(vmsi::ctx().allHWElements.empty());
 
     // Re-create symbols, shares, and arrays with the exact same names after cleanup
     vmsi::Node & k2 = vmsi::symbol("k", 'S', 8);

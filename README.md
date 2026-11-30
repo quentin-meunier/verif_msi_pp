@@ -345,6 +345,20 @@ At a lower level, i.e. for verifying a tuple of expressions, the following funct
 Finally, functions in the `check_leakage` module (e.g. `checkTpsVal()`) are wrappers for these functions, with heuristics to determine if a bit decomposition should be made, for non bit-decomposed expressions.
 
 
+### Contexts
+
+All the nodes, symbols, shares, arrays and gates created, as well as the internal caches, belong to a context (`Context`, in `context.hpp`). By default, a single context is used and nothing needs to be done. `verifMSICleanup()` frees everything in the current context (equivalent to `ctx().clear()`).
+
+Several independent sessions can be kept in the same program by creating other contexts:
+```c++
+Context * other = new Context();
+Context * prev = setContext(other); // other becomes the current context
+// ... create symbols, gates, and verify (the same names can be reused)
+setContext(prev);                   // back to the previous context, with its nodes
+delete other;                       // frees the nodes of the other context
+```
+A node, array or gate must only be used in the context in which it was created. The registries are accessible through `ctx()`, e.g. `ctx().nodeNum` or `ctx().symb2node`.
+
 ## Configuration options
 
 VerifMSI++ has several configurations options, in the form of compilation flags, which are the following:

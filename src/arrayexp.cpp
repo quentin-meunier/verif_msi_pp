@@ -11,6 +11,7 @@ Author(s): Quentin L. Meunier
 #include <cstdlib>
 #include <vector>
 
+#include "context.hpp"
 #include "arrayexp.hpp"
 #include "node.hpp"
 
@@ -27,13 +28,13 @@ ArrayExp::ArrayExp(const std::string & name, int32_t inWidth, int32_t outWidth, 
     this->content = content;
     this->elemSize = elemSize;
 
-    if (allArrays.contains(name)) {
+    if (ctx().allArrays.contains(name)) {
         std::cerr << "*** Error: ArrayExp name " << name << " already used" << std::endl;
         exit(EXIT_FAILURE);
     }
 
     classify(isPermutation);
-    allArrays[name] = this;
+    ctx().allArrays[name] = this;
 }
 
 
@@ -47,13 +48,13 @@ ArrayExp::ArrayExp(const std::string & name, int32_t inWidth, int32_t outWidth, 
     this->content = NULL;
     this->elemSize = 0;
 
-    if (allArrays.contains(name)) {
+    if (ctx().allArrays.contains(name)) {
         std::cerr << "*** Error: ArrayExp name " << name << " already used" << std::endl;
         exit(EXIT_FAILURE);
     }
 
     classify(isPermutation);
-    allArrays[name] = this;
+    ctx().allArrays[name] = this;
 }
 
 
@@ -164,8 +165,8 @@ Node & ArrayExp::operator[](Node & child) {
 
 
 ArrayExp & ArrayExp::getByName(const std::string & name) {
-    auto it = allArrays.find(name);
-    if (it == allArrays.end()) {
+    auto it = ctx().allArrays.find(name);
+    if (it == ctx().allArrays.end()) {
         std::cerr << "*** Error: No array named " << name << std::endl;
         exit(EXIT_FAILURE);
     }
@@ -207,13 +208,13 @@ uint64_t ArrayExp::getContent(uint64_t idx) {
 
 
 void ArrayExp::cleanup() {
-    for (const auto & a : registeredArrays) {
+    for (const auto & a : ctx().registeredArrays) {
         delete a;
     }
-    registeredArrays.clear();
-    registeredArraysByName.clear();
-    registeredArraysByAddr.clear();
-    allArrays.clear();
+    ctx().registeredArrays.clear();
+    ctx().registeredArraysByName.clear();
+    ctx().registeredArraysByAddr.clear();
+    ctx().allArrays.clear();
 }
 
 } // namespace vmsi
