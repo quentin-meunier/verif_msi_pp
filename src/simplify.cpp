@@ -2571,11 +2571,16 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
 
 
     else if (op == EXTRACT) {
-        // FIXME: propagate in verif_msi
         if (modified) {
             Node & newNode = Extract(*newChildren[0], *newChildren[1], *newChildren[2]);
             if (newNode.nature == CONST) {
                 return setSimpEqAndReturn(node, newNode);
+            }
+            else if (newNode.op != EXTRACT) {
+                // The Extract has been simplified on build (e.g. whole extract, or extract
+                // of a whole child of a Concat): newNode is not an Extract node and is a
+                // child (or a Concat of children) of the simplified child
+                return setSimpEqAndReturn(node, simplifyCore(newNode, useSingleBitVariables));
             }
             else {
                 return setSimpEqAndReturn(node, simplifyExtract(newNode));
