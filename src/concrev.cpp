@@ -226,6 +226,18 @@ static Node & getExpValueRec(Node & node, std::map<Node *, Node *> & m, std::map
         }
         res = &Const(arr.getContent(newChildren[1]->cst[0]), arr.outWidth);
     }
+    else if (op == GPOW) {
+        res = &gpow(*newChildren[0], *newChildren[1]);
+    }
+    else if (op == GLOG) {
+        res = &glog(*newChildren[0]);
+    }
+    else if (op == GEXP) {
+        res = &gexp(*newChildren[0]);
+    }
+    else if (op == IPOW) {
+        res = &ipow(*newChildren[0], *newChildren[1]);
+    }
     else {
         int32_t width = node.width;
         int32_t nlimbs = width / 64;
@@ -325,6 +337,9 @@ enum class FastOp : uint8_t {
     PLUS,
     IMUL,
     GMUL,
+    GPOW,
+    GLOG,
+    GEXP,
     UMINUS,
     EXTRACT,
     ZEXT,
@@ -471,6 +486,22 @@ class FastCircuit {
         case GMUL:
             instr.op = FastOp::GMUL;
             instr.multiIn = std::move(childRegs);
+            isBitsliceable = false;
+            break;
+        case GPOW:
+            instr.op = FastOp::GPOW;
+            instr.inReg1 = childRegs[0];
+            instr.inReg2 = childRegs[1];
+            isBitsliceable = false;
+            break;
+        case GLOG:
+            instr.op = FastOp::GLOG;
+            instr.inReg1 = childRegs[0];
+            isBitsliceable = false;
+            break;
+        case GEXP:
+            instr.op = FastOp::GEXP;
+            instr.inReg1 = childRegs[0];
             isBitsliceable = false;
             break;
         case UMINUS:
@@ -633,6 +664,15 @@ class FastCircuit {
                 regs[instr.outReg] = prod & 0xFF;
                 break;
             }
+            case FastOp::GPOW:
+                regs[instr.outReg] = gpowInt(regs[instr.inReg1] & 0xFF, regs[instr.inReg2] & 0xFF);
+                break;
+            case FastOp::GLOG:
+                regs[instr.outReg] = glogInt(regs[instr.inReg1] & 0xFF);
+                break;
+            case FastOp::GEXP:
+                regs[instr.outReg] = gexpInt(regs[instr.inReg1] & 0xFF);
+                break;
             case FastOp::UMINUS: {
                 uint64_t mask = (instr.width == 64) ? ~0ULL : ((1ULL << instr.width) - 1);
                 regs[instr.outReg] = (-regs[instr.inReg1]) & mask;
@@ -793,6 +833,9 @@ static bool canEvalWithFastCircuit(Node & n, std::map<Node *, Node *> & m, std::
     case PLUS:
     case IMUL:
     case GMUL:
+    case GPOW:
+    case GLOG:
+    case GEXP:
     case UMINUS:
     case EXTRACT:
     case ZEXT:

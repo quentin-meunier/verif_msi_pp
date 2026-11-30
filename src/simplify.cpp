@@ -1486,7 +1486,6 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
             modified = modified || m;
             modifiedByFactorization = modifiedByFactorization || m;
 
-#if EXTENDED_SIMPLIFY
             // FIXME: if it is costly, add a flag field "nodeHasBNot" in node? in order to skip all this...
             // (~p & x) ^ (p & y) -> x ^ (p & (x ^ y))
             // To do after factorisation, to avoid having to deal with multiple "p" or "~p" occurrences
@@ -1542,7 +1541,6 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                     }
                 }
             }
-#endif
             // NOTE: do-while loop here because it is possible here to have a const(0) among newChildren, or identical children, after factorization
         } while (modifiedByFactorization);
 
@@ -1893,7 +1891,6 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                 //          ~a | ~(a ^ b) to ~a |  b
                 // Note: the case a & (~a ^ b) cannot appear since the xor not has been simplified and the '~' would be moved above the xor
                 // These rules are included in the while loop since a factorisation can make new opportunities for simplification
-#if EXTENDED_SIMPLIFY
                 // Allows to take into account cases in which 'a' is a BXOR node in the examples above
                 // Example: (a ^ b) & (a ^ b ^ c) -> a ^ b & ~c
                 int32_t i = 0;
@@ -2010,76 +2007,6 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                     }
                     i += 1;
                 }
-#else
-                int32_t i = 0;
-                while (i < (int32_t) newChildren.size()) {
-                    Node * child0 = newChildren[i];
-                    if (child0->op == BXOR or (child0->op == BNOT and child0->children->at(0)->op == BXOR)) {
-                        // In a '&' (resp. '|'), the other operands can be considered equal to all ones (resp. 0):
-                        // XORing child0 with an operand equal to all ones complements it. A plain operand is all
-                        // ones in a '&' and 0 in a '|', a complemented one is 0 in a '&' and all ones in a '|'
-                        // (the previous initialisation to (op == BOR) was only right for one operand in a '|')
-                        bool xorHasNot = false;
-                        if (child0->op == BNOT) {
-                            child0 = child0->children->at(0);
-                            xorHasNot = !xorHasNot;
-                        }
-                        int32_t j = 0;
-                        std::set<int32_t> idxToRemove;
-                        while (j < (int32_t) child0->children->size()) {
-                            Node & xorChild = *child0->children->at(j);
-                            int32_t k = 0;
-                            while (k < (int32_t) newChildren.size()) {
-                                if (i == k) {
-                                    k += 1;
-                                    continue;
-                                }
-                                Node * child1 = newChildren[k];
-                                bool varHasNot = false;
-                                if (child1->op == BNOT) {
-                                    child1 = child1->children->at(0);
-                                    varHasNot = true;
-                                }
-                                if (equivalence(*child1, xorChild)) {
-                                    idxToRemove.insert(j);
-                                    xorHasNot = xorHasNot ^ (op == BAND ? !varHasNot : varHasNot);
-                                    break;
-                                } 
-                                k += 1;
-                            }
-                            if (idxToRemove.size() == child0->children->size() - 1) {
-                                break;
-                            }
-                            j += 1;
-                        }
-                        if (idxToRemove.size() != 0) {
-                            std::vector<Node *> newGrandChildren;
-                            for (int32_t idx = 0; idx < (int32_t) child0->children->size(); idx += 1) {
-                                if (!idxToRemove.contains(idx)) {
-                                    newGrandChildren.push_back(child0->children->at(idx));
-                                }
-                            }
-                            assert(newGrandChildren.size() != 0);
-                            Node * newChild;
-                            if (newGrandChildren.size() == 1) {
-                                newChild = newGrandChildren[0];
-                            }
-                            else {
-                                newChild = &Node::OpNode(BXOR, newGrandChildren);
-                            }
-                            if (xorHasNot) {
-                                newChild = &~(*newChild);
-                            }
-                            newChildren[i] = newChild;
-                            bool m = mergeWithChildrenIfPossible(op, newChildren);
-                            (void) m;
-                            hasChanged = true;
-                            modified = true;
-                        }
-                    }
-                    i += 1;
-                }
-#endif
             }
             {
                 // simplify a | (~a & b) to a | b
@@ -2088,7 +2015,6 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                 // e.g.                (~a & ~b & c) | (~a & b) | a
                 // after 1 iteration:  (~b & c) | b | a
                 // after 2 iterations: c | b | a
-#if EXTENDED_SIMPLIFY
                 // Deals with cases such as:
                 //   a0 | ~a1 | a2  | ~(a0 | ~a1 | a2) & b ->   a0 | ~a1 | a2  | b
                 // ~(a0 | ~a1 | a2) |  (a0 | ~a1 | a2) & b -> ~(a0 | ~a1 | a2) | b
@@ -2193,60 +2119,6 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                     }
                     i += 1;
                 }
-#else
-                int32_t i = 0;
-                while (i < (int32_t) newChildren.size()) {
-                    Node & child0 = *newChildren[i];
-                    if (child0.op == op1) {
-                        int32_t j = 0;
-                        std::set<int32_t> idxToRemove;
-                        while (j < (int32_t) child0.children->size()) {
-                            Node & op1Child = *child0.children->at(j);
-                            int32_t k = 0;
-                            while (k < (int32_t) newChildren.size()) {
-                                if (i == k) {
-                                    k += 1;
-                                    continue;
-                                }
-                                Node & child1 = *newChildren[k];
-                                if ((child1.op == BNOT && equivalence(*child1.children->at(0), op1Child)) || (op1Child.op == BNOT && equivalence(child1, *op1Child.children->at(0)))) {
-                                    idxToRemove.insert(j);
-                                    break;
-                                }
-                                k += 1;
-                            }
-                            j += 1;
-                        }
-                        if (idxToRemove.size() != 0) {
-                            std::vector<Node *> newGrandChildren;
-                            for (int32_t idx = 0; idx < (int32_t) child0.children->size(); idx += 1) {
-                                if (!idxToRemove.contains(idx)) {
-                                    newGrandChildren.push_back(child0.children->at(idx));
-                                }
-                            }
-                            Node * newChild;
-                            if (newGrandChildren.size() == 0) {
-                                // All the operands of the inner op1 node are neutral for op1 in this context
-                                // (0 for an inner '|' in a '&', all ones for an inner '&' in a '|'), so
-                                // the inner node is equal to cst0, e.g. (~d & c) & (d | ~c) is 0
-                                newChild = cst0;
-                            }
-                            else if (newGrandChildren.size() == 1) {
-                                newChild = newGrandChildren[0];
-                            }
-                            else {
-                                newChild = &Node::OpNode(op1, newGrandChildren);
-                            }
-                            newChildren[i] = newChild;
-                            bool m = mergeWithChildrenIfPossible(op, newChildren);
-                            (void) m;
-                            hasChanged = true;
-                            modified = true;
-                        }
-                    }
-                    i += 1;
-                }
-#endif
             }
         }
 
@@ -2305,7 +2177,6 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
             return setSimpEqAndReturn(node, *newChildren[0]);
         }
         else {
-#if EXTENDED_SIMPLIFY
             // De Morgan
             // (~a & ~b & ~c) -> ~(a | b | c)
             // (~a | ~b | ~c) -> ~(a & b & c)
@@ -2328,7 +2199,6 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                     return setSimpEqAndReturn(node, op1Node);
                 }
             }
-#endif
             return setSimpEqAndReturn(node, defaultNode(node, op, newChildren, modified));
         }
     }

@@ -19,7 +19,6 @@ Author(s): Quentin L. Meunier
 #define PROPAGATE_CST_ON_BUILD  true
 #define SIMPLIFY_EXTRACT_ON_BUILD true
 #define BIT_EXP_ENABLE          true
-#define EXTENDED_SIMPLIFY       true
 #define BIT_SIMPLIFY_PLUS       false
 #define EXTENDED_MERGE_CONCAT   true
 #define SEL_MSK_W_NON_MSKNG_OCC true

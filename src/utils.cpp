@@ -523,7 +523,6 @@ void dumpConfig(std::ostream & os) {
 
     os << "# PROPAGATE_CST_ON_BUILD: " << PROPAGATE_CST_ON_BUILD << std::endl;
     os << "# BIT_EXP_ENABLE: " << BIT_EXP_ENABLE << std::endl;
-    os << "# EXTENDED_SIMPLIFY: " << EXTENDED_SIMPLIFY << std::endl;
     os << "# BIT_SIMPLIFY_PLUS: " << BIT_SIMPLIFY_PLUS << std::endl;
     os << "# EXTENDED_MERGE_CONCAT: " << EXTENDED_MERGE_CONCAT << std::endl;
     os << "# SEL_MSK_W_NON_MSKNG_OCC: " << SEL_MSK_W_NON_MSKNG_OCC << std::endl;

@@ -222,7 +222,18 @@ inputs = vmsi.findInputsForValueWithExev(p ^ c, vmsi.constant(0xFF, 8))
 assert inputs is not None and str(inputs[p]) == "0xa5", "p ^ 0x5A == 0xFF should give p = 0xa5"
 assert vmsi.findInputsForValueWithExev(p & vmsi.constant(0x0F, 8), vmsi.constant(0xF0, 8)) is None
 
-# 6. Cleanup and symbol reuse
+# 6. Arrays: base address and offset
+i = vmsi.symbol("i", "P", 8)
+vmsi.registerArray("tab8", 8, 8, 0x1000, 256, None, list(range(256)))
+vmsi.registerArray("tab16", 8, 16, 0x2000, 512, None, [3 * x for x in range(256)])
+arr, off = vmsi.getArrayAndOffset(vmsi.constant(0x1000, 16) + vmsi.ZeroExt(8, i))
+assert vmsi.equivalence(vmsi.simplify(off), i), f"offset in tab8 should be i, got {off}"
+assert vmsi.equivalence(arr[i], vmsi.getArrayByName("tab8")[i])
+arr, off = vmsi.getArrayAndOffset(vmsi.constant(0x2000, 16) + (vmsi.ZeroExt(8, i) << 1))
+assert vmsi.equivalence(vmsi.simplify(off), i), f"offset in tab16 should be i, got {off}"
+assert vmsi.equivalence(arr[i], vmsi.getArrayByName("tab16")[i])
+
+# 7. Cleanup and symbol reuse
 vmsi.verifMSICleanup()
 k_after = vmsi.symbol("k", "S", 8)
 assert vmsi.equivalence(vmsi.simplify(k_after ^ k_after), vmsi.constant(0, 8))
