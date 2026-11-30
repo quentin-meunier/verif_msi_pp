@@ -307,10 +307,7 @@ static Node & getExpValueRec(Node & node, std::map<Node *, Node *> & m, std::map
 }
 
 
-Node & getExpValue(Node & node, std::map<Node *, Node *> & m) {
-    std::map<Node *, Node *> expCache;
-    return getExpValueRec(node, m, expCache);
-}
+
 
 
 // Fast topological instruction set for expressions <= 64 bits
@@ -758,6 +755,98 @@ struct Distrib {
 
 static bool useDenseDistrib(int32_t outWidth, int32_t numMasks) {
     return outWidth <= numMasks + EXEV_DENSE_MARGIN;
+}
+
+
+// getExpValue evaluates the expression with FastCircuit when possible (all the values on at
+// most 64 bits, supported operations, values given for all the symbols), which avoids creating
+// a constant node for each intermediate value. The circuit of the last expression is kept, as
+// getExpValue is typically called many times on the same expression with different values.
+// Otherwise, the expression is evaluated by building constant nodes (getExpValueRec).
+
+static bool canEvalWithFastCircuit(Node & n, std::map<Node *, Node *> & m, std::set<Node *> & visited) {
+    if (!visited.insert(&n).second) {
+        return true;
+    }
+    if (n.width > 64) {
+        return false;
+    }
+    if (n.nature == CONST || n.nature == STR) {
+        return true;
+    }
+    if (n.nature == SYMB) {
+        auto it = m.find(&n);
+        return it != m.end() && it->second->nature == CONST && it->second->width == n.width;
+    }
+    switch (n.op) {
+    case BXOR:
+    case BAND:
+    case BOR:
+    case BNOT:
+    case LSHR:
+    case SLSHR:
+    case LSHL:
+    case SLSHL:
+    case ASHR:
+    case SASHR:
+    case PLUS:
+    case IMUL:
+    case GMUL:
+    case UMINUS:
+    case EXTRACT:
+    case ZEXT:
+    case CONCAT:
+        break;
+    case ARRAY:
+        if (ArrayExp::getByName(*n.children->at(0)->strn).content == NULL) {
+            return false;
+        }
+        break;
+    default:
+        return false;
+    }
+    for (const auto & c : *n.children) {
+        if (!canEvalWithFastCircuit(*c, m, visited)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+
+struct ExpValueCircuitCache {
+    Node * node = NULL;
+    uint64_t h[4] = {0, 0, 0, 0};
+    FastCircuit fc;
+    std::vector<uint64_t> regs;
+};
+static ExpValueCircuitCache expValueCircuitCache;
+
+
+void concrevCleanup() {
+    expValueCircuitCache = ExpValueCircuitCache();
+}
+
+
+Node & getExpValue(Node & node, std::map<Node *, Node *> & m) {
+    std::set<Node *> visited;
+    if (node.nature == OP && canEvalWithFastCircuit(node, m, visited)) {
+        ExpValueCircuitCache & c = expValueCircuitCache;
+        // The hash is also compared since a node can be deleted and its address reused
+        if (c.node != &node || !std::equal(c.h, c.h + 4, node.h)) {
+            c.node = &node;
+            std::copy(node.h, node.h + 4, c.h);
+            c.fc = FastCircuit();
+            c.fc.compile(node);
+            c.regs.assign(c.fc.numRegs, 0);
+        }
+        for (const auto & [v, r] : c.fc.var2reg) {
+            c.regs[r] = m[v]->cst[0];
+        }
+        return Const(c.fc.eval_scalar(c.regs.data()), node.width);
+    }
+    std::map<Node *, Node *> expCache;
+    return getExpValueRec(node, m, expCache);
 }
 
 

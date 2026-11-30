@@ -21,6 +21,7 @@ Author(s): Quentin L. Meunier
 #include "hw.hpp"
 #include "simp_rules.hpp"
 #include "tps.hpp"
+#include "concrev.hpp"
 
 
 namespace vmsi {
@@ -512,6 +513,7 @@ void verifMSICleanup() {
     ArrayExp::cleanup();
     clearSimpRules();
     tpsCleanup();
+    concrevCleanup();
     Node::cleanup();
 }
 

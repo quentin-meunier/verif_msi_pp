@@ -30,6 +30,8 @@ bool isRNIWithExev(Node & e, int32_t diff);
 bool isPINIWithExev(Node & e, int32_t maxShareOcc, std::set<int> & outputIndexes);
 bool isOPINIWithExev(Node & e, int32_t maxShareOcc, std::set<int> & outputIndexes, std::set<int> & additionalInputIndexes);
 Node & getExpValue(Node & node, std::map<Node *, Node *> & m);
+// Frees the internal state of the concrete evaluation (to be called before Node::cleanup())
+void concrevCleanup();
 
 int32_t getSymbolicBitsNum(Node & n);
 int32_t getMaxSymbVarWidth(Node & n);
