@@ -427,7 +427,7 @@ We provide hereafter the expected verification results for each benchmark and ea
 | ISW AND refresh | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | OPINI1 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | OPINI2 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| PINI1 | ✔ | ✔ | ✔ | ✔ | ✔ | ✘ |
+| PINI1 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (*) |
 | PINI2 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | PINI Mult | ✔ | ✔ | ✔ | ✔ | ✔ | ✘ |
 | OTSM | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
@@ -436,6 +436,8 @@ We provide hereafter the expected verification results for each benchmark and ea
 | TSM+ (3 inputs) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | GMS AND (3 shares) | ✔ | ✘ | ✘ | ✔ | ✘ | ✘ |
 | GMS AND (5 shares) | ✔ | ✘ | ✘ | ✔ | ✘ | ✘ |
+
+(*) PINI1 is O-PINI without glitches according to the verification by exhaustive enumeration (2, 3 and 4 shares), whereas [22, Section 4.4] states that PINI1 is not O-PINI, with a counterexample for 3 shares (probes `(x0 + 1) r01` and `(x2 + 1) r20`). Together with the output shares of indexes 0 and 2, these probes can however be simulated without the input shares of index 1: when `x0 = 1`, the first probe is 0 and `r01` masks the output share 0, and when `x0 = 0`, the output share 0 is `r01 + r02` and does not depend on `y` (and similarly for the output share 2 with `r12`). The author has been contacted about this result.
 
 
 #### Expected results with glitches
@@ -511,4 +513,6 @@ We provide hereafter the expected verification results for each benchmark and ea
 [20] G. Barthe, S. Belaïd, F. Dupressoir, P. A. Fouque, B. Grégoire & P. Y. Strub. (2015). Verified proofs of higher-order masking. In Annual International Conference on the Theory and Applications of Cryptographic Techniques (pp. 457-485). Berlin, Heidelberg: Springer Berlin Heidelberg.
 
 [21] G. Cassiers and F.-X. Standaert. (2019). Towards globally optimized masking: From low randomness to low noise rate or probe isolating multiplications with reduced randomness and security against horizontal attacks. IACR Trans. Cryptogr. Hardw. Embed. Syst. 2019.
+
+[22] G. Cassiers. (2022). Composable and efficient masking schemes for side-channel secure implementations. PhD thesis, Université catholique de Louvain.
 

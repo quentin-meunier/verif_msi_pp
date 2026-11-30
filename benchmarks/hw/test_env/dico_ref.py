@@ -206,7 +206,9 @@ refResult = {
             "sni": True,
             "rni": True,
             "pini": True,
-            "opini": False,
+            "opini": True, # Not O-PINI according to G. Cassiers' PhD thesis (Section 4.4), but the counterexample given
+                          # (3 shares, probes (x0 + 1) r01 and (x2 + 1) r20) can be simulated with the output shares
+                          # of indexes 0 and 2 (verified by exhaustive enumeration up to 4 shares); author contacted
         },
         "w/ g": {
             "tps": False,
