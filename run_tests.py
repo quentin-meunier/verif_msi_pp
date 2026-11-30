@@ -213,7 +213,16 @@ try:
 except TypeError:
     pass
 
-# 5. Cleanup and symbol reuse
+# 5. Concrete evaluation with Concat (bit order) and value search
+a1 = vmsi.symbol("a1", "P", 1)
+b1 = vmsi.symbol("b1", "P", 1)
+res, v0, v1 = vmsi.compareExpsWithExev(vmsi.Concat(a1, b1), vmsi.Concat(b1, a1))
+assert res is not None and v0 != v1, "Concat(a1, b1) and Concat(b1, a1) should differ"
+inputs = vmsi.findInputsForValueWithExev(p ^ c, vmsi.constant(0xFF, 8))
+assert inputs is not None and str(inputs[p]) == "0xa5", "p ^ 0x5A == 0xFF should give p = 0xa5"
+assert vmsi.findInputsForValueWithExev(p & vmsi.constant(0x0F, 8), vmsi.constant(0xF0, 8)) is None
+
+# 6. Cleanup and symbol reuse
 vmsi.verifMSICleanup()
 k_after = vmsi.symbol("k", "S", 8)
 assert vmsi.equivalence(vmsi.simplify(k_after ^ k_after), vmsi.constant(0, 8))

@@ -47,6 +47,20 @@ py::tuple bindCompareExpsWithExev(Node & e0, Node & e1) {
 }
 
 
+// Returns a dict {symbol: value} such that e is equal to value, or None if there is none
+py::object bindFindInputsForValueWithExev(Node & e, Node & value) {
+    std::map<Node *, Node *> inputs;
+    if (!findInputsForValueWithExev(e, value, inputs)) {
+        return py::none();
+    }
+    py::dict pyres;
+    for (const auto & [k, v] : inputs) {
+        pyres[py::cast(k, py::return_value_policy::reference)] = py::cast(v, py::return_value_policy::reference);
+    }
+    return pyres;
+}
+
+
 py::tuple bindCompareExpsWithRandev(Node & e0, Node & e1, int32_t nbEval) {
     std::map<Node *, Node *> res;
     uint64_t v0;
@@ -476,6 +490,7 @@ PYBIND11_MODULE(_core, m) {
 
     m.def("compareExpsWithExev", &bindCompareExpsWithExev, "Desc.");
     m.def("compareExpsWithRandev", &bindCompareExpsWithRandev, "Desc.");
+    m.def("findInputsForValueWithExev", &bindFindInputsForValueWithExev, "Values of the inputs of e such that e == value (exhaustive search), or None", py::arg("e"), py::arg("value"));
     m.def("getDistribWithExev", &bindGetDistribWithExev, "Desc.");
 
     m.def("andGate", &bindAndGate, py::return_value_policy::reference);

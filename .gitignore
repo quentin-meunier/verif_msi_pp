@@ -47,3 +47,5 @@ verif_msi_pp.cpython-*.so
 _core.cpython-*.so
 
 compile_commands.json
+obj_sanitize/
+.build_mode

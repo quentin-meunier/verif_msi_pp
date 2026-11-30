@@ -17,6 +17,8 @@ VerifMSI++ is used in the [aLEAKator project](https://github.com/noeamiot/aLEAKa
 
 VerifMSI++ has only been tested on Linux so far. In order to build it, only a C++ compiler with standard libraries is required: simply type `make` in the main directory. It will create two versions of a the library: a static and a dynamic one.
 
+The tests are run with `python3 run_tests.py` (or `make test`). `python3 run_tests.py --sanitize` (or `make test-sanitize`) builds the library and the tests with AddressSanitizer and UndefinedBehaviorSanitizer (`make SANITIZE=1`, objects in `obj_sanitize/`, Python module not built) and fails on any reported error; a subsequent `make` rebuilds the normal library.
+
 
 ## Usage
 
@@ -318,6 +320,7 @@ The concrev module provides functions based on concrete evaluation. This comes i
 * `getDistribWithExev()`: computes the distribution of an expression regarding its secret variables. The returned value is `true` iff the expression is independent from the secret variables' values; the optional paramter is set to `true` iff the distribution is uniform.
 * `isTPSWithExev()`, `isNIWithExev()`, `isPINIWithExev()`, `isOPINIWithExev()`: these functions use exhaustive evaluation to verify respectively the TPS, NI, PINI and OPINI properties on a tuple of expressions.
 * `getExpValue()`: allows to get the concrete value of a given expression, for a specified concrete mapping of all the symbolic variables it contains.
+* `findInputsForValueWithExev(e, value, inputs)`: searches exhaustively for values of the inputs of `e` such that `e` is equal to `value` (a constant of the same width as `e`, at most 64 bits). It returns `true` iff such values exist, and then fills `inputs` with the value of each symbol of `e` (word values, symbols or bits which disappear with simplification are set to `0`), so that `getExpValue(e, inputs)` gives `value`. The search stops at the first solution. When each output bit only depends on bitwise operations, 64 combinations of inputs are evaluated at once (bitsliced evaluation, one circuit per output bit); otherwise the expression is evaluated for each combination. It stops with an error message when the number of variable bits exceeds `EXEV_MAX_MASKS`. In Python, `findInputsForValueWithExev(e, value)` returns a dictionary `{symbol: value}`, or `None`.
 * `getSymbolicBitsNum()`: returns the total number of symbolic bits in an expression (may be useful to decide if enumerate or not).
 * `getMaxSymbVarWidth()`: returns the maximum width among all symbolic variables width in an expression.
 
@@ -328,13 +331,13 @@ The distribution of an expression over the mask values is stored as a histogram 
 
 ### Verification
 
-For gadgets and hardware circuits, the main verification function is `checkSecurity(order, withGlitches, secProp, *outputs, noFalsePositive)`, with the following parameters:
+For gadgets and hardware circuits, the main verification function is `checkSecurity(order, withGlitches, secProp, *outputs, noFalsePositive)` (in Python, `noFalsePositive` and `verbose` are keyword arguments), with the following parameters:
 * `order`: security order. For a security order equal to `n`, all tuples of size `n` must verify the security property;
 * `withGlitches`: boolean indicating if glitches are propagated through gates;
 * `secProp`: security property to verify, must be one on 'TPS', 'NI', 'SNI', 'RNI', 'PINI', 'OPINI';
 * `outputs`: vector of wires/gate outputs (`HWElement *`) corresponding to the outputs of the gadget. If this parameter has the type `vector<HWElement *>`, then the gadget is assumed to contain a single output, and the elements of the vector are its ordered shares. If the gadget contains several outputs, then a `vector<vector<HWElement *>>` can be passed as parameter, the first dimension being the different outputs and the second the shares.
 
-The verification stops with an error message if not all the input shares are reachable from the outputs (incomplete gadget). From Python, an unknown security property raises a `ValueError`.
+The verification stops with an error message if not all the input shares are reachable from the outputs (incomplete gadget). A warning is displayed if the order is greater than or equal to the number of shares of a secret, since the gadget cannot be secure in this case. From Python, an unknown security property raises a `ValueError`.
 
 At a lower level, i.e. for verifying a tuple of expressions, the following function are defined:
 * `tps`, `ni`, `rni`, `pini`, `opini` which verify the corresponding properties, either on a single node, or on a `vector<Node *>`. Note that there is no `sni` function, as it is implemented as making a `ni` verification with a potentially different number of maximum occurrences per share. All of these functions come with a `NoFalsePositive` version, which makes an exhaustive enumeration in case of detected leakage. It is actually useful to perform the exhaustive enumeration just when the verification fails (and not after the verification returns), since the expression which has undergone replacements in the verification process is likely to contain much less symbolic variables due to the replacements which have already occurred.

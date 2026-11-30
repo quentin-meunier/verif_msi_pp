@@ -949,6 +949,173 @@ bool compareExpsWithExev(Node & e0, Node & e1, std::map<Node *, Node *> & res, u
 }
 
 
+static void collectSymbols(Node & n, std::set<Node *> & visited, std::set<Node *> & symbols) {
+    if (!visited.insert(&n).second) {
+        return;
+    }
+    if (n.nature == SYMB) {
+        symbols.insert(&n);
+    }
+    else if (n.children != NULL) {
+        for (const auto & c : *n.children) {
+            collectSymbols(*c, visited, symbols);
+        }
+    }
+}
+
+
+// Fills inputs with the word value of each input symbol of e, from the values of the
+// bit variables of the bit decomposition (variables in regs at varRegs, with the given lane
+// for bitsliced evaluation). The bits of a symbol which do not appear after simplification
+// (and the symbols of e which do not appear at all) are set to 0
+static void fillInputsFromBitVars(Node & e, const std::vector<Node *> & vars, const std::vector<int32_t> & varRegs, const uint64_t * regs, int32_t lane, std::map<Node *, Node *> & inputs) {
+    std::map<Node *, std::vector<uint64_t>> words;
+    std::set<Node *> visited;
+    std::set<Node *> symbols;
+    collectSymbols(e, visited, symbols);
+    for (const auto & symb : symbols) {
+        words[symb].assign((symb->width + 63) / 64, 0);
+    }
+    for (size_t i = 0; i < vars.size(); i += 1) {
+        uint64_t bitVal = (regs[varRegs[i]] >> lane) & 1ULL;
+        Node * symb = vars[i];
+        int32_t bit = 0;
+        if (Sharing::isBit(*symb)) {
+            const BitInfo & bi = Sharing::getBitInfo(*symb);
+            symb = bi.orig;
+            bit = bi.bit;
+        }
+        std::vector<uint64_t> & w = words[symb];
+        if (w.empty()) {
+            w.assign((symb->width + 63) / 64, 0);
+        }
+        w[bit / 64] |= bitVal << (bit % 64);
+    }
+    inputs.clear();
+    for (auto & [symb, w] : words) {
+        inputs[symb] = &Const(w.data(), (int32_t) w.size(), symb->width);
+    }
+}
+
+
+bool findInputsForValueWithExev(Node & e, Node & value, std::map<Node *, Node *> & inputs) {
+    if (value.nature != CONST) {
+        std::cerr << "*** Error: the value given to findInputsForValueWithExev must be a constant" << std::endl;
+        exit(EXIT_FAILURE);
+    }
+    if (value.width != e.width) {
+        std::cerr << "*** Error: the expression (width " << e.width << ") and the value (width " << value.width << ") given to findInputsForValueWithExev must have the same width" << std::endl;
+        exit(EXIT_FAILURE);
+    }
+    if (e.width > 64) {
+        std::cerr << "*** Error: findInputsForValueWithExev is limited to expressions of at most 64 bits (width " << e.width << ")" << std::endl;
+        exit(EXIT_FAILURE);
+    }
+    uint64_t target = value.cst[0];
+
+    Node & eb = getBitDecomposition(e);
+    std::vector<Node *> exps{&eb};
+    std::vector<Node *> vars;
+    getVarsList(exps, vars);
+
+    int32_t nbVars = (int32_t) vars.size();
+    if (nbVars > EXEV_MAX_MASKS) {
+        std::cerr << "*** Error: exhaustive evaluation over " << nbVars << " variable bits is not tractable (limit: EXEV_MAX_MASKS = " << EXEV_MAX_MASKS << ")" << std::endl;
+        exit(EXIT_FAILURE);
+    }
+
+    // Bitsliced evaluation (64 assignments at once) if each output bit can be evaluated
+    // with only bitwise operations: one circuit per output bit, the lanes where all the
+    // output bits are equal to the target are the solutions
+    std::vector<FastCircuit> bitCircuits(e.width);
+    bool bitsliceable = true;
+    for (int32_t i = 0; i < e.width && bitsliceable; i += 1) {
+        Node & bitExp = (e.width == 1) ? eb : simplify(Extract(i, i, eb), true);
+        bitCircuits[i].compile(bitExp);
+        bitsliceable = bitCircuits[i].isBitsliceable;
+    }
+    if (bitsliceable) {
+        // Registers of variable j in circuit i (-1 if the variable does not appear)
+        std::vector<std::vector<int32_t>> bitVarRegs(e.width);
+        std::vector<std::vector<uint64_t>> bitRegs(e.width);
+        for (int32_t i = 0; i < e.width; i += 1) {
+            for (Node * v : vars) {
+                auto it = bitCircuits[i].var2reg.find(v);
+                bitVarRegs[i].push_back(it == bitCircuits[i].var2reg.end() ? -1 : it->second);
+            }
+            for ([[maybe_unused]] const auto & [v, r] : bitCircuits[i].var2reg) {
+                assert(std::find(vars.begin(), vars.end(), v) != vars.end());
+            }
+            bitRegs[i].assign(bitCircuits[i].numRegs, 0);
+        }
+        // The 6 first variables take the patterns below (lane l gives bit k of l to variable k),
+        // the others are constant in a block of 64 assignments
+        const uint64_t PATTERNS[6] = {0xAAAAAAAAAAAAAAAAULL, 0xCCCCCCCCCCCCCCCCULL,
+                                      0xF0F0F0F0F0F0F0F0ULL, 0xFF00FF00FF00FF00ULL,
+                                      0xFFFF0000FFFF0000ULL, 0xFFFFFFFF00000000ULL};
+        int32_t nbPatternVars = std::min(nbVars, 6);
+        uint64_t activeMask = (nbPatternVars == 6) ? ~0ULL : ((1ULL << (1ULL << nbPatternVars)) - 1);
+        std::vector<uint64_t> varVals(nbVars, 0);
+        for (int32_t j = 0; j < nbPatternVars; j += 1) {
+            varVals[j] = PATTERNS[j];
+        }
+        uint64_t nbBlocks = 1ULL << (nbVars - nbPatternVars);
+        for (uint64_t blk = 0; blk < nbBlocks; blk += 1) {
+            for (int32_t j = nbPatternVars; j < nbVars; j += 1) {
+                varVals[j] = ((blk >> (j - nbPatternVars)) & 1ULL) ? ~0ULL : 0ULL;
+            }
+            uint64_t found = activeMask;
+            for (int32_t i = 0; i < e.width && found != 0; i += 1) {
+                for (int32_t j = 0; j < nbVars; j += 1) {
+                    if (bitVarRegs[i][j] >= 0) {
+                        bitRegs[i][bitVarRegs[i][j]] = varVals[j];
+                    }
+                }
+                uint64_t out = bitCircuits[i].eval_bitsliced(bitRegs[i].data());
+                found &= ((target >> i) & 1ULL) ? out : ~out;
+            }
+            if (found != 0) {
+                std::vector<int32_t> identity(nbVars);
+                for (int32_t j = 0; j < nbVars; j += 1) {
+                    identity[j] = j;
+                }
+                fillInputsFromBitVars(e, vars, identity, varVals.data(), std::countr_zero(found), inputs);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Scalar evaluation of the whole expression
+    FastCircuit fc;
+    fc.compile(eb);
+    std::vector<int32_t> varRegs;
+    for (Node * v : vars) {
+        assert(fc.var2reg.contains(v));
+        varRegs.push_back(fc.var2reg[v]);
+    }
+    std::vector<uint64_t> regs(fc.numRegs, 0);
+
+    uint64_t total = 1ULL << nbVars;
+    for (uint64_t v = 0; v < total; v += 1) {
+        for (int32_t i = 0; i < nbVars; i += 1) {
+            regs[varRegs[i]] = (v >> i) & 1ULL;
+        }
+        if (fc.eval_scalar(regs.data()) == target) {
+            fillInputsFromBitVars(e, vars, varRegs, regs.data(), 0, inputs);
+            return true;
+        }
+    }
+    return false;
+}
+
+
+bool findInputsForValueWithExev(Node & e, Node & value) {
+    std::map<Node *, Node *> inputs;
+    return findInputsForValueWithExev(e, value, inputs);
+}
+
+
 bool compareExpsWithRandev(Node & e0, Node & e1, int32_t nbEval) {
     if (e0.width != e1.width) {
         return false;
