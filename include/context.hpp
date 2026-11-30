@@ -19,6 +19,7 @@ Author(s): Quentin L. Meunier
 #include <unordered_map>
 #include <vector>
 
+#include "config.hpp"
 #include "node.hpp"
 #include "sharing.hpp"
 
@@ -43,6 +44,9 @@ struct Context {
     std::set<Node *> opNodes;
     std::set<Node *> toDelete;
     bool modeTempNode = false;
+    // KEEP_NODES or DELETE_NODES (config.hpp): with DELETE_NODES, the nodes created in
+    // temporary mode (during the verification of a tuple) are deleted afterwards
+    int32_t memoryStrategy = MEMORY_STRATEGY;
     std::unordered_map<int32_t, std::unordered_map<uint64_t, Node *>> cst2node;
     std::unordered_map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, Node *, HashTuple> bigCst2node;
     std::map<std::string, Node *> str2node;
@@ -91,6 +95,11 @@ extern Context * currentContext;
 inline Context & ctx() {
     return *currentContext;
 }
+
+// Sets the memory strategy (KEEP_NODES or DELETE_NODES) of the current context.
+// Must be called before any node is created in the context, so that the two
+// strategies are never mixed.
+void setMemoryStrategy(int32_t strategy);
 
 // Makes c the current context and returns the previous one.
 // Nodes, arrays and gates must only be used with the context in which they were created.

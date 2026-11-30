@@ -517,7 +517,8 @@ void verifMSICleanup() {
 void dumpConfig(std::ostream & os) {
     os << "### VerifMSI++ configuration ###" << std::endl;
     os << "# Compilation flags:" << std::endl;
-    os << "# MEMORY_STRATEGY: " << ((MEMORY_STRATEGY == KEEP_NODES) ? "KEEP_NODES" : "DELETE_NODES") << std::endl;
+    os << "# MEMORY_STRATEGY (default): " << ((MEMORY_STRATEGY == KEEP_NODES) ? "KEEP_NODES" : "DELETE_NODES") << std::endl;
+    os << "# Memory strategy of the current context: " << ((ctx().memoryStrategy == KEEP_NODES) ? "KEEP_NODES" : "DELETE_NODES") << std::endl;
     os << std::boolalpha;
 
     os << "# PROPAGATE_CST_ON_BUILD: " << PROPAGATE_CST_ON_BUILD << std::endl;

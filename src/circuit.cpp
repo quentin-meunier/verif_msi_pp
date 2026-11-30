@@ -16,6 +16,7 @@ namespace vmsi {
 void defaultParams(GadgetParams & params) {
     params.order = 1;
     params.specifiedOrder = 1;
+    params.nbShares = 0;
     params.secProp = PINI;
     params.withGlitches = false;
     params.noFalsePositive = false;
@@ -27,6 +28,11 @@ void defaultParams(GadgetParams & params) {
     params.outputTarget = "terminal";
     params.backup = nullptr;
     params.verbose = false;
+    // The benchmarks keep less memory and are faster when temporary nodes are deleted
+    params.memoryStrategy = DELETE_NODES;
+    params.article = "";
+    params.description = "";
+    params.generatorScript = NULL;
 }
 
 
@@ -34,6 +40,9 @@ void defaultParams(GadgetParams & params) {
 void usage(GadgetParams & params, const char * programName) {
     std::cout << "Usage: " << programName << " [options]" << std::endl;
     std::cout << params.description << std::endl;
+    if (params.generatorScript != NULL) {
+        std::cout << "   This file was generated using the script " << params.generatorScript << std::endl;
+    }
     std::cout << "Options:" << std::endl;
     std::cout << "-o,   --order <o>              : Set the order of the verification to <o> (default: " << params.order << ")" << std::endl;
     std::cout << "-bw,  --bitwidth <bw>          : Set the bitwidth of the inputs to <bw> (default: " << params.bitwidth << ")" << std::endl;
@@ -49,6 +58,8 @@ void usage(GadgetParams & params, const char * programName) {
     std::cout << "-t,   --output-target <f>      : Display the output in the terminal ('terminal') or in the file <f> (default: " << params.outputTarget << ")" << std::endl;
     std::cout << "-d,   --dump-circuit           : Dump the circuit in dot format in a file named \"" << params.circuitFilename << "\" (default: " << (params.dumpCirc ? "Yes" : "No") << ")" << std::endl;
     std::cout << "-c,   --check-functionality    : Check the circuit functionality via exhaustive evaluation (default: " << (params.checkFunctionality ? "Yes" : "No") << ")" << std::endl;
+    std::cout << "-mk,  --keep-nodes             : Keep the temporary nodes created during the verification (default: " << (params.memoryStrategy == KEEP_NODES ? "Yes" : "No") << ")" << std::endl;
+    std::cout << "-md,  --delete-nodes           : Delete the temporary nodes created during the verification (default: " << (params.memoryStrategy == DELETE_NODES ? "Yes" : "No") << ")" << std::endl;
     std::cout << std::endl;
     std::cout << params.article << std::endl;
 }
@@ -198,6 +209,12 @@ void parseArgs(GadgetParams & params, int cmpt, const char ** tabArgs) {
         else if (strcmp(arg, "-c") == 0 or strcmp(arg, "--check-functionality") == 0) {
             params.checkFunctionality = true;
         }
+        else if (strcmp(arg, "-mk") == 0 or strcmp(arg, "--keep-nodes") == 0) {
+            params.memoryStrategy = KEEP_NODES;
+        }
+        else if (strcmp(arg, "-md") == 0 or strcmp(arg, "--delete-nodes") == 0) {
+            params.memoryStrategy = DELETE_NODES;
+        }
         else {
             std::cerr << "*** Error: unrecognized option: " << arg << std::endl;
             usage(params, tabArgs[0]);
@@ -211,13 +228,23 @@ void parseArgs(GadgetParams & params, int cmpt, const char ** tabArgs) {
         exit(1);
     }
     
-    if (params.order > params.specifiedOrder) {
-        std::cerr << "*** Error: the order of verification should be less than " << params.specifiedOrder + 1 << " for this gadget" << std::endl;
+    if (params.nbShares != 0 and params.order >= params.nbShares) {
+        std::cerr << "*** Error: the order of verification (" << params.order << ") must be less than the number of shares (" << params.nbShares << ")" << std::endl;
         exit(1);
     }
-    else if (params.order < params.specifiedOrder) {
-        std::cout << "*** Warning: this gadget was set for the order " << params.specifiedOrder << std::endl;
+
+    if (params.specifiedOrder != 0) {
+        if (params.order > params.specifiedOrder) {
+            std::cerr << "*** Error: the order of verification should be less than " << params.specifiedOrder + 1 << " for this gadget" << std::endl;
+            exit(1);
+        }
+        else if (params.order < params.specifiedOrder) {
+            std::cout << "*** Warning: this gadget was set for the order " << params.specifiedOrder << std::endl;
+        }
     }
+
+    // Done before the creation of the circuit
+    setMemoryStrategy(params.memoryStrategy);
 }
 
 } // namespace vmsi

@@ -787,11 +787,9 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
         Node & simpEq = getEquiv(simpEquiv);
 
         bool canCacheOnNode = true;
-        #if MEMORY_STRATEGY == DELETE_NODES
-            if (ctx().modeTempNode && !ctx().toDelete.contains(&node) && ctx().toDelete.contains(&simpEq)) {
-                canCacheOnNode = false;
-            }
-        #endif
+        if (ctx().memoryStrategy == DELETE_NODES && ctx().modeTempNode && !ctx().toDelete.contains(&node) && ctx().toDelete.contains(&simpEq)) {
+            canCacheOnNode = false;
+        }
 
         if (useSingleBitVariables) {
             if (canCacheOnNode) {

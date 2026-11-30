@@ -7,6 +7,8 @@ Author(s): Quentin L. Meunier
 */
 
 
+#include <iostream>
+
 #include "context.hpp"
 #include "node.hpp"
 #include "hw.hpp"
@@ -22,6 +24,19 @@ namespace vmsi {
 // currentContext is constant-initialized (address of a static object).
 static Context defaultContext;
 Context * currentContext = &defaultContext;
+
+
+void setMemoryStrategy(int32_t strategy) {
+    if (strategy != KEEP_NODES && strategy != DELETE_NODES) {
+        std::cerr << "*** Error: unknown memory strategy (" << strategy << "): must be KEEP_NODES or DELETE_NODES" << std::endl;
+        exit(EXIT_FAILURE);
+    }
+    if (ctx().nodeNum != 0) {
+        std::cerr << "*** Error: the memory strategy must be set before creating any node" << std::endl;
+        exit(EXIT_FAILURE);
+    }
+    ctx().memoryStrategy = strategy;
+}
 
 
 Context * setContext(Context * c) {

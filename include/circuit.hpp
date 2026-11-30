@@ -20,7 +20,8 @@ namespace vmsi {
 
 typedef struct _GadgetParams {
     int32_t order;
-    int32_t specifiedOrder;
+    int32_t specifiedOrder;     // Order for which the gadget is designed, 0 if the gadget is generic in the order
+    int32_t nbShares;           // 0 if not specified
     SecurityProperty secProp;
     bool withGlitches;
     bool noFalsePositive;
@@ -28,11 +29,13 @@ typedef struct _GadgetParams {
     bool checkFunctionality;
     bool multMode;
     bool verbose;
+    int32_t memoryStrategy;     // KEEP_NODES or DELETE_NODES (config.hpp)
     int32_t bitwidth;
     const char * circuitFilename;
     const char * outputTarget;
     const char * article;
     const char *  description;
+    const char * generatorScript; // NULL if the file was not generated
     std::ofstream file;
     std::streambuf * backup;
 } GadgetParams;

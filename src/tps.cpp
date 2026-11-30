@@ -73,14 +73,12 @@ using ReplMemo = std::unordered_map<ReplKey, Node *, ReplKeyHash>;
 struct TpsState : ModuleState {
     // Contents of the inverse arrays created by getInverseArray()
     std::map<std::string, std::vector<uint8_t>> inverseArraysContent;
-    #if MEMORY_STRATEGY == KEEP_NODES
     // Memo of the replacements, kept between calls: the same replacement is often
     // performed for several tuples (e.g. when checking a gadget).
     // Only used for TPS: measured gains of up to 15% in time for TPS, but losses of
     // about 10% for OPINI (the memo grows without bound).
     // Only valid when nodes are never deleted; cleared by tpsCleanup()
     ReplMemo replMemo;
-    #endif
 };
 
 
@@ -230,11 +228,9 @@ static Node & getReplacedGraphRec(Node & node, Node & selMask, Node & childToRep
 
 // Replaces childToReplace by selMask, and the other occurrences of selMask by maskInverse
 static Node & getReplacedGraph(Node & node, Node & selMask, Node & childToReplace, Node & maskInverse, SecurityProperty secProp) {
-    #if MEMORY_STRATEGY == KEEP_NODES
-    if (secProp == TPS) {
+    if (secProp == TPS && ctx().memoryStrategy == KEEP_NODES) {
         return getReplacedGraphRec(node, selMask, childToReplace, maskInverse, tpsState().replMemo);
     }
-    #endif
     ReplMemo memo;
     return getReplacedGraphRec(node, selMask, childToReplace, maskInverse, memo);
 }

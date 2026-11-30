@@ -98,12 +98,12 @@ void Node::setModeTemporaryNodes() {
 
 void Node::setModePermanentNodes() {
     ctx().modeTempNode = false;
-#if MEMORY_STRATEGY == DELETE_NODES
-    for (const auto & node : ctx().toDelete) {
-        delete node;
+    if (ctx().memoryStrategy == DELETE_NODES) {
+        for (const auto & node : ctx().toDelete) {
+            delete node;
+        }
+        ctx().toDelete.clear();
     }
-    ctx().toDelete.clear();
-#endif
 }
 
 
@@ -308,13 +308,10 @@ Node & Node::OpNode(NodeOp op, const std::vector<Node *> & children) {
         return *cacheIt->second;
     }
     Node * n = new Node();
-#if MEMORY_STRATEGY == KEEP_NODES
-    ctx().cache.emplace(t, n);
-#else
-    if (!ctx().modeTempNode) {
+    // With DELETE_NODES, temporary nodes are not added to the cache since they will be deleted
+    if (ctx().memoryStrategy == KEEP_NODES || !ctx().modeTempNode) {
         ctx().cache.emplace(t, n);
     }
-#endif
 
     for (int32_t i = 0; i < 4; i += 1) {
         n->h[i] = h[i];
@@ -547,11 +544,12 @@ Node & Node::OpNode(NodeOp op, const std::vector<Node *> & children) {
     // if node is neither a masking node nor a preserving node, currently masking masks and preserved masks are empty
 
     if (ctx().modeTempNode) {
-#if MEMORY_STRATEGY == DELETE_NODES
-        ctx().toDelete.insert(n);
-#else
-        ctx().opNodes.insert(n);
-#endif
+        if (ctx().memoryStrategy == DELETE_NODES) {
+            ctx().toDelete.insert(n);
+        }
+        else {
+            ctx().opNodes.insert(n);
+        }
     }
     else {
         ctx().opNodes.insert(n);
@@ -1710,13 +1708,9 @@ Node & Extract(Node & msbNode, Node & lsbNode, Node & child) {
 
     Node & n = Node::OpNode(EXTRACT, {&msbNode, &lsbNode, &child});
     if (msb == lsb) {
-#if MEMORY_STRATEGY == DELETE_NODES
-        if (!ctx().modeTempNode || ctx().toDelete.contains(&child) || !ctx().toDelete.contains(&n)) {
+        if (ctx().memoryStrategy == KEEP_NODES || !ctx().modeTempNode || ctx().toDelete.contains(&child) || !ctx().toDelete.contains(&n)) {
             child.extractBit[lsb] = &n;
         }
-#else
-        child.extractBit[lsb] = &n;
-#endif
     }
 
     return n;
