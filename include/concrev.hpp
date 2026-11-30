@@ -28,7 +28,14 @@ bool isTPSWithExev(Node & e);
 bool isNIWithExev(Node & e, int32_t maxShareOcc);
 bool isRNIWithExev(Node & e, int32_t diff);
 bool isPINIWithExev(Node & e, int32_t maxShareOcc, std::set<int> & outputIndexes);
-bool isOPINIWithExev(Node & e, int32_t maxShareOcc, std::set<int> & outputIndexes, std::set<int> & additionalInputIndexes);
+// Complete OPINI check with exhaustive evaluation: the output leakages of the share indexes
+// used by the probes are added, and the check is made again, until no index is added
+bool isOPINIWithExev(std::vector<Node *> & exps, int32_t maxShareOcc, const std::set<int> & outputIndexes, std::vector<std::vector<Node *>> & allOutputsLeakages);
+// One step of the OPINI check (used by checkProperty): the indexes of the effective shares
+// which are not in outputIndexes are added to additionalInputIndexes; returns false if there
+// are more than maxShareOcc such indexes. Not sufficient alone: the check must then be made
+// again with the output leakages of these indexes (see isOPINIWithExev)
+bool isOPINIWithExevStep(Node & e, int32_t maxShareOcc, std::set<int> & outputIndexes, std::set<int> & additionalInputIndexes);
 Node & getExpValue(Node & node, std::map<Node *, Node *> & m);
 // Frees the internal state of the concrete evaluation (to be called before Node::cleanup())
 void concrevCleanup();

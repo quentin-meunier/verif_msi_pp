@@ -1784,7 +1784,7 @@ bool isPINIWithExev(Node & e, int32_t maxShareOcc, std::set<int> & outputIndexes
 }
 
 
-bool isOPINIWithExev(Node & e, int32_t maxShareOcc, std::set<int> & outputIndexes, std::set<int> & additionalInputIndexes) {
+bool isOPINIWithExevStep(Node & e, int32_t maxShareOcc, std::set<int> & outputIndexes, std::set<int> & additionalInputIndexes) {
     assert(e.width <= 64);
 
     secPropValidity(e, OPINI);
@@ -1842,6 +1842,36 @@ bool isOPINIWithExev(Node & e, int32_t maxShareOcc, std::set<int> & outputIndexe
     }
 
     return (int32_t) additionalInputIndexes.size() <= maxShareOcc;
+}
+
+
+bool isOPINIWithExev(std::vector<Node *> & exps, int32_t maxShareOcc, const std::set<int> & outputIndexesIn, std::vector<std::vector<Node *>> & allOutputsLeakages) {
+    std::set<int> outputIndexes = outputIndexesIn;
+    std::vector<Node *> probesLeakagesWithNewOutputs = exps;
+    while (true) {
+        std::set<int> additionalInputIndexes;
+        std::vector<Node *> simpExps;
+        for (const auto & n : probesLeakagesWithNewOutputs) {
+            simpExps.push_back(&simplify(*n));
+        }
+        Node::setModeTemporaryNodes();
+        Node & c = simplify(Concat(simpExps));
+        bool res = isOPINIWithExevStep(c, maxShareOcc, outputIndexes, additionalInputIndexes);
+        Node::setModePermanentNodes();
+        if (!res) {
+            return false;
+        }
+        else if (additionalInputIndexes.size() == 0) {
+            return true;
+        }
+        maxShareOcc = maxShareOcc - (int32_t) additionalInputIndexes.size();
+        for (int idx : additionalInputIndexes) {
+            outputIndexes.insert(idx);
+            for (const auto & output : allOutputsLeakages) {
+                probesLeakagesWithNewOutputs.push_back(output.at(idx));
+            }
+        }
+    }
 }
 
 } // namespace vmsi

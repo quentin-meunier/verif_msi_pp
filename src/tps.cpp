@@ -474,7 +474,7 @@ static bool checkProperty(Node & nodeIn, SecurityProperty secProp, PropParams & 
                         if (verbose) {
                             std::cout << "# NoFalsePositive enabled, calling enumeration" << std::endl;
                         }
-                        return isOPINIWithExev(*node, maxShareOcc, *outputIndexes, *additionalInputIndexes);
+                        return isOPINIWithExevStep(*node, maxShareOcc, *outputIndexes, *additionalInputIndexes);
                     }
                     else {
                         return false;
@@ -768,6 +768,16 @@ static bool opini_internal(std::vector<Node *> & nodes, int maxShareOcc, const s
     while (true) {
         bool res = checkPropertyWrapper(probesLeakagesWithNewOutputs, OPINI, pp, bitDecompose, noFalsePositive, verbose);
         if (!res) {
+            // When no mask can be taken, the symbolic check adds to the output indexes the indexes
+            // of all the shares present, not only those of the effective shares: a later iteration
+            // can then fail with a reduced number of shares allowed. With noFalsePositive,
+            // the whole check is made again with enumeration only, which adds the exact indexes.
+            if (noFalsePositive && probesLeakagesWithNewOutputs.size() != nodes.size()) {
+                if (verbose) {
+                    std::cout << "# NoFalsePositive enabled, checking OPINI again with enumeration only" << std::endl;
+                }
+                return isOPINIWithExev(nodes, maxShareOcc, outputIndexesIn, allOutputsLeakages);
+            }
             return false;
         }
         else if (additionalInputIndexes.size() == 0) {
