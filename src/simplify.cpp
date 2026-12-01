@@ -2281,7 +2281,7 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                             i += 1;
                         }
                         if (v.size() != 0) {
-                            std::reverse(v.begin(), v.end());
+                            // v is in the order of the Concat children (least significant first)
                             newChildrenMerged.push_back(&Concat(v));
                             v.clear();
                         }
@@ -2351,7 +2351,7 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                             i += 1;
                         }
                         if (v.size() != 0) {
-                            std::reverse(v.begin(), v.end());
+                            // v is in the order of the Concat children (least significant first)
                             newChildrenMerged.push_back(&Concat(v));
                             v.clear();
                         }
@@ -2421,7 +2421,7 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                             i += 1;
                         }
                         if (v.size() != 0) {
-                            std::reverse(v.begin(), v.end());
+                            // v is in the order of the Concat children (least significant first)
                             newChildrenMerged.push_back(&Concat(v));
                             v.clear();
                         }

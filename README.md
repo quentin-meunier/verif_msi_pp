@@ -464,6 +464,21 @@ We provide hereafter the expected verification results for each benchmark and ea
 
 
 
+### Precision of the simplifications
+
+The `benchmarks/simplify` directory contains `simp_precision`, which measures the precision of `simplify()` on randomly generated expressions. Each expression is evaluated exhaustively (with an evaluator independent of the library) and compared to its simplification. Two families of expressions are generated:
+* random expressions: the program checks that the simplification preserves the function (soundness), and measures the proportion of constant functions simplified to a constant, of functions equal to a variable (or its complement) simplified to this variable, of idempotent simplifications, and the size reduction;
+* masked expressions: `r ^ g`, where `g` does not depend on the mask `r`, rewritten by random function-preserving rewrites (e.g. `X -> (c & X) ^ (~c & X)`). The program measures the proportion of expressions in which `r` occurs only once after simplification, which allows the verification to use `r` as a mask.
+
+The first failing examples of each category are displayed. Usage (`make` builds `bin/simp_precision`, `-h` lists the options):
+```
+cd benchmarks/simplify
+make
+./bin/simp_precision -n 20000 -w 2 -v 3        # Boolean operators, 3 variables of 2 bits
+./bin/simp_precision -n 20000 -w 4 -v 3 -a -b  # with arithmetic operators, in bit mode
+```
+
+
 ## License
 
 [GPLv3](https://www.gnu.org/licenses/gpl-3.0.en.html)
