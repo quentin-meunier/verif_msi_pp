@@ -107,6 +107,40 @@ static bool allOperandsIn(Node * n, const std::vector<Node *> & v) {
 }
 
 
+// Value of a constant shift amount, UINT64_MAX if it does not fit in 64 bits
+static uint64_t shiftAmount(Node & sh) {
+    assert(sh.nature == CONST);
+    for (int32_t i = 1; i < sh.nlimbs; i += 1) {
+        if (sh.cst[i] != 0) {
+            return UINT64_MAX;
+        }
+    }
+    return sh.cst[0];
+}
+
+
+// Shift of child by a constant amount computed by the simplification (e.g. sum of two
+// shift amounts): an amount greater than or equal to the width gives 0 (or the sign bit
+// repeated for ASHR) without calling the shift operators, whose warning is meant for the
+// expressions built by the user
+static Node & constantShift(NodeOp op, Node & child, uint64_t amount) {
+    if (amount >= (uint64_t) child.width) {
+        if (op == ASHR) {
+            return child >> (child.width - 1);
+        }
+        return Const(0ULL, child.width);
+    }
+    if (op == LSHL) {
+        return child << (int32_t) amount;
+    }
+    else if (op == ASHR) {
+        return child >> (int32_t) amount;
+    }
+    assert(op == LSHR);
+    return LShR(child, (int32_t) amount);
+}
+
+
 // Trying to merge current node with its children if associative and children have the same op 
 static bool mergeWithChildrenIfPossible(NodeOp op, std::vector<Node *> & children) {
     assert(children.size() != 0);
@@ -2239,7 +2273,7 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
             if (exp.op == LSHL) {
                 Node & gChild = *exp.children->at(0);
                 Node & sh1 = *exp.children->at(1);
-                return setSimpEqAndReturn(node, gChild << (sh0.cst[0] + sh1.cst[0]));
+                return setSimpEqAndReturn(node, constantShift(LSHL, gChild, sh0.cst[0] + sh1.cst[0]));
             }
             else if (exp.op == CONCAT) {
                 bool singleBitOrCstChildren = true;
@@ -2309,7 +2343,7 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
             if (exp.op == ASHR) {
                 Node & gChild = *exp.children->at(0);
                 Node & sh1 = *exp.children->at(1);
-                return setSimpEqAndReturn(node, gChild >> (sh0.cst[0] + sh1.cst[0]));
+                return setSimpEqAndReturn(node, constantShift(ASHR, gChild, sh0.cst[0] + sh1.cst[0]));
             }
             else if (exp.op == CONCAT) {
                 bool singleBitOrCstChildren = true;
@@ -2379,7 +2413,7 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
             if (exp.op == LSHR) {
                 Node & gChild = *exp.children->at(0);
                 Node & sh1 = *exp.children->at(1);
-                return setSimpEqAndReturn(node, LShR(gChild, sh0.cst[0] + sh1.cst[0]));
+                return setSimpEqAndReturn(node, constantShift(LSHR, gChild, sh0.cst[0] + sh1.cst[0]));
             }
             else if (exp.op == CONCAT) {
                 bool singleBitOrCstChildren = true;
@@ -2589,10 +2623,10 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                 if (val.op == ASHR) {
                     Node & gChild = *val.children->at(0);
                     Node & sh1 = *val.children->at(1);
-                    return setSimpEqAndReturn(node, gChild >> (shval.cst[0] + sh1.cst[0]));
+                    return setSimpEqAndReturn(node, constantShift(ASHR, gChild, shval.cst[0] + sh1.cst[0]));
                 }
                 // Note: not calling defaultNode because it would keep the width of the shifted value instead of taking the default (min) one
-                return setSimpEqAndReturn(node, val >> shval);
+                return setSimpEqAndReturn(node, constantShift(ASHR, val, shiftAmount(shval)));
             }
         }
         return setSimpEqAndReturn(node, defaultNode(node, op, newChildren, modified));
@@ -2621,10 +2655,10 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                 if (val.op == LSHL) {
                     Node & gChild = *val.children->at(0);
                     Node & sh1 = *val.children->at(1);
-                    return setSimpEqAndReturn(node, gChild << (shval.cst[0] + sh1.cst[0]));
+                    return setSimpEqAndReturn(node, constantShift(LSHL, gChild, shval.cst[0] + sh1.cst[0]));
                 }
                 // Note: not calling defaultNode because it would keep the width of the shifted value instead of taking the default (min) one
-                return setSimpEqAndReturn(node, val << shval);
+                return setSimpEqAndReturn(node, constantShift(LSHL, val, shiftAmount(shval)));
             }
         }
         return setSimpEqAndReturn(node, defaultNode(node, op, newChildren, modified));
@@ -2653,10 +2687,10 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
                 if (val.op == LSHR) {
                     Node & gChild = *val.children->at(0);
                     Node & sh1 = *val.children->at(1);
-                    return setSimpEqAndReturn(node, LShR(gChild, (shval.cst[0] + sh1.cst[0])));
+                    return setSimpEqAndReturn(node, constantShift(LSHR, gChild, shval.cst[0] + sh1.cst[0]));
                 }
                 // Note: not calling defaultNode because it would keep the width of the shifted value instead of taking the default (min) one
-                return setSimpEqAndReturn(node, LShR(val, shval));
+                return setSimpEqAndReturn(node, constantShift(LSHR, val, shiftAmount(shval)));
             }
         }
         return setSimpEqAndReturn(node, defaultNode(node, op, newChildren, modified));
