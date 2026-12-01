@@ -77,17 +77,28 @@ static AstPtr leaf(int32_t i) {
 
 static uint64_t eval(const AstPtr & n, const uint64_t * env) {
     switch (n->op) {
-    case LEAF: return env[n->leaf];
-    case CST: return n->cst & wmask;
-    case NOT: return ~eval(n->a, env) & wmask;
-    case AND: return eval(n->a, env) & eval(n->b, env);
-    case OR: return eval(n->a, env) | eval(n->b, env);
-    case XOR: return eval(n->a, env) ^ eval(n->b, env);
-    case ADD: return (eval(n->a, env) + eval(n->b, env)) & wmask;
-    case SUB: return (eval(n->a, env) - eval(n->b, env)) & wmask;
-    case MUL: return (eval(n->a, env) * eval(n->b, env)) & wmask;
-    case SHL: return n->cst >= 64 ? 0 : (eval(n->a, env) << n->cst) & wmask;
-    case LSR: return n->cst >= 64 ? 0 : eval(n->a, env) >> n->cst;
+        case LEAF:
+            return env[n->leaf];
+        case CST:
+            return n->cst & wmask;
+        case NOT:
+            return ~eval(n->a, env) & wmask;
+        case AND:
+            return eval(n->a, env) & eval(n->b, env);
+        case OR:
+            return eval(n->a, env) | eval(n->b, env);
+        case XOR:
+            return eval(n->a, env) ^ eval(n->b, env);
+        case ADD:
+            return (eval(n->a, env) + eval(n->b, env)) & wmask;
+        case SUB:
+            return (eval(n->a, env) - eval(n->b, env)) & wmask;
+        case MUL:
+            return (eval(n->a, env) * eval(n->b, env)) & wmask;
+        case SHL:
+            return n->cst >= 64 ? 0 : (eval(n->a, env) << n->cst) & wmask;
+        case LSR:
+            return n->cst >= 64 ? 0 : eval(n->a, env) >> n->cst;
     }
     return 0;
 }
@@ -95,17 +106,28 @@ static uint64_t eval(const AstPtr & n, const uint64_t * env) {
 
 static Node & toNode(const AstPtr & n, const std::vector<Node *> & vars) {
     switch (n->op) {
-    case LEAF: return *vars[n->leaf];
-    case CST: return constant(n->cst & wmask, opt.width);
-    case NOT: return ~toNode(n->a, vars);
-    case AND: return toNode(n->a, vars) & toNode(n->b, vars);
-    case OR: return toNode(n->a, vars) | toNode(n->b, vars);
-    case XOR: return toNode(n->a, vars) ^ toNode(n->b, vars);
-    case ADD: return toNode(n->a, vars) + toNode(n->b, vars);
-    case SUB: return toNode(n->a, vars) - toNode(n->b, vars);
-    case MUL: return toNode(n->a, vars) * toNode(n->b, vars);
-    case SHL: return toNode(n->a, vars) << (int32_t) n->cst;
-    case LSR: return LShR(toNode(n->a, vars), (int32_t) n->cst);
+        case LEAF:
+            return *vars[n->leaf];
+        case CST:
+            return constant(n->cst & wmask, opt.width);
+        case NOT:
+            return ~toNode(n->a, vars);
+        case AND:
+            return toNode(n->a, vars) & toNode(n->b, vars);
+        case OR:
+            return toNode(n->a, vars) | toNode(n->b, vars);
+        case XOR:
+            return toNode(n->a, vars) ^ toNode(n->b, vars);
+        case ADD:
+            return toNode(n->a, vars) + toNode(n->b, vars);
+        case SUB:
+            return toNode(n->a, vars) - toNode(n->b, vars);
+        case MUL:
+            return toNode(n->a, vars) * toNode(n->b, vars);
+        case SHL:
+            return toNode(n->a, vars) << (int32_t) n->cst;
+        case LSR:
+            return LShR(toNode(n->a, vars), (int32_t) n->cst);
     }
     return toNode(n->a, vars);
 }
@@ -114,12 +136,17 @@ static Node & toNode(const AstPtr & n, const std::vector<Node *> & vars) {
 static std::string toString(const AstPtr & n, const std::vector<std::string> & names) {
     static const char * sym[] = {"", "", "~", " & ", " | ", " ^ ", " + ", " - ", " * ", " << ", " >> "};
     switch (n->op) {
-    case LEAF: return names[n->leaf];
-    case CST: return std::to_string(n->cst & wmask);
-    case NOT: return "~" + toString(n->a, names);
-    case SHL:
-    case LSR: return "(" + toString(n->a, names) + sym[n->op] + std::to_string(n->cst) + ")";
-    default: return "(" + toString(n->a, names) + sym[n->op] + toString(n->b, names) + ")";
+        case LEAF:
+            return names[n->leaf];
+        case CST:
+            return std::to_string(n->cst & wmask);
+        case NOT:
+            return "~" + toString(n->a, names);
+        case SHL:
+        case LSR:
+            return "(" + toString(n->a, names) + sym[n->op] + std::to_string(n->cst) + ")";
+        default:
+            return "(" + toString(n->a, names) + sym[n->op] + toString(n->b, names) + ")";
     }
 }
 
@@ -152,8 +179,12 @@ static AstPtr genRandom(int32_t depth, int32_t nbLeaves) {
 // Collects pointers to all the subtrees (for the rewrites)
 static void collect(AstPtr & n, std::vector<AstPtr *> & out) {
     out.push_back(&n);
-    if (n->a) collect(n->a, out);
-    if (n->b) collect(n->b, out);
+    if (n->a) {
+        collect(n->a, out);
+    }
+    if (n->b) {
+        collect(n->b, out);
+    }
 }
 
 
@@ -168,37 +199,37 @@ static void rewrite(AstPtr & root, int32_t nbLeaves, int32_t maskIdx) {
         c = rng() % nbLeaves;
     }
     switch (rng() % 7) {
-    case 0: // X -> (c & X) ^ (~c & X)
-        x = mk(XOR, mk(AND, leaf(c), x), mk(AND, mk(NOT, leaf(c)), x));
-        break;
-    case 1: // X -> (c & X) | (~c & X)
-        x = mk(OR, mk(AND, leaf(c), x), mk(AND, mk(NOT, leaf(c)), x));
-        break;
-    case 2: // X -> (X ^ c) ^ c
-        x = mk(XOR, mk(XOR, x, leaf(c)), leaf(c));
-        break;
-    case 3: // X -> ~~X
-        x = mk(NOT, mk(NOT, x));
-        break;
-    case 4: // A & B -> ~(~A | ~B), A ^ B -> (A | B) & ~(A & B)
-        if (x->op == AND) {
-            x = mk(NOT, mk(OR, mk(NOT, x->a), mk(NOT, x->b)));
-        }
-        else if (x->op == XOR) {
-            x = mk(AND, mk(OR, x->a, x->b), mk(NOT, mk(AND, x->a, x->b)));
-        }
-        break;
-    case 5: // c & (A ^ B) -> (c & A) ^ (c & B), and the same for (A ^ B) & c
-        if (x->op == AND && x->b->op == XOR) {
-            x = mk(XOR, mk(AND, x->a, x->b->a), mk(AND, x->a, x->b->b));
-        }
-        else if (x->op == AND && x->a->op == XOR) {
-            x = mk(XOR, mk(AND, x->a->a, x->b), mk(AND, x->a->b, x->b));
-        }
-        break;
-    case 6: // (c & A) ^ (~c & B), with A = B = X: mux whose branches are then rewritten separately
-        x = mk(XOR, mk(AND, leaf(c), x), mk(AND, mk(NOT, leaf(c)), mk(XOR, mk(XOR, x, leaf(c)), leaf(c))));
-        break;
+        case 0: // X -> (c & X) ^ (~c & X)
+            x = mk(XOR, mk(AND, leaf(c), x), mk(AND, mk(NOT, leaf(c)), x));
+            break;
+        case 1: // X -> (c & X) | (~c & X)
+            x = mk(OR, mk(AND, leaf(c), x), mk(AND, mk(NOT, leaf(c)), x));
+            break;
+        case 2: // X -> (X ^ c) ^ c
+            x = mk(XOR, mk(XOR, x, leaf(c)), leaf(c));
+            break;
+        case 3: // X -> ~~X
+            x = mk(NOT, mk(NOT, x));
+            break;
+        case 4: // A & B -> ~(~A | ~B), A ^ B -> (A | B) & ~(A & B)
+            if (x->op == AND) {
+                x = mk(NOT, mk(OR, mk(NOT, x->a), mk(NOT, x->b)));
+            }
+            else if (x->op == XOR) {
+                x = mk(AND, mk(OR, x->a, x->b), mk(NOT, mk(AND, x->a, x->b)));
+            }
+            break;
+        case 5: // c & (A ^ B) -> (c & A) ^ (c & B), and the same for (A ^ B) & c
+            if (x->op == AND && x->b->op == XOR) {
+                x = mk(XOR, mk(AND, x->a, x->b->a), mk(AND, x->a, x->b->b));
+            }
+            else if (x->op == AND && x->a->op == XOR) {
+                x = mk(XOR, mk(AND, x->a->a, x->b), mk(AND, x->a->b, x->b));
+            }
+            break;
+        case 6: // (c & A) ^ (~c & B), with A = B = X: mux whose branches are then rewritten separately
+            x = mk(XOR, mk(AND, leaf(c), x), mk(AND, mk(NOT, leaf(c)), mk(XOR, mk(XOR, x, leaf(c)), leaf(c))));
+            break;
     }
 }
 
@@ -359,16 +390,36 @@ static void parseArgs(int argc, char ** argv) {
             i += 1;
             return std::stoll(argv[i]);
         };
-        if (a == "-h") usage(argv[0]);
-        else if (a == "-n") opt.nbExps = next();
-        else if (a == "-w") opt.width = next();
-        else if (a == "-v") opt.nbVars = next();
-        else if (a == "-d") opt.depth = next();
-        else if (a == "-r") opt.nbRewrites = next();
-        else if (a == "-s") opt.seed = next();
-        else if (a == "-a") opt.arith = true;
-        else if (a == "-b") opt.bitMode = true;
-        else if (a == "-e") opt.nbExamples = next();
+        if (a == "-h") {
+            usage(argv[0]);
+        }
+        else if (a == "-n") {
+            opt.nbExps = next();
+        }
+        else if (a == "-w") {
+            opt.width = next();
+        }
+        else if (a == "-v") {
+            opt.nbVars = next();
+        }
+        else if (a == "-d") {
+            opt.depth = next();
+        }
+        else if (a == "-r") {
+            opt.nbRewrites = next();
+        }
+        else if (a == "-s") {
+            opt.seed = next();
+        }
+        else if (a == "-a") {
+            opt.arith = true;
+        }
+        else if (a == "-b") {
+            opt.bitMode = true;
+        }
+        else if (a == "-e") {
+            opt.nbExamples = next();
+        }
         else {
             std::cerr << "*** Error: unknown option " << a << std::endl;
             exit(EXIT_FAILURE);
@@ -502,3 +553,4 @@ int main(int argc, char ** argv) {
 
     return 0;
 }
+
