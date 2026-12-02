@@ -437,7 +437,7 @@ We provide hereafter the expected verification results for each benchmark and ea
 | GMS AND (3 shares) | ✔ | ✘ | ✘ | ✔ | ✘ | ✘ |
 | GMS AND (5 shares) | ✔ | ✘ | ✘ | ✔ | ✘ | ✘ |
 
-(*) PINI1 is O-PINI without glitches according to the verification by exhaustive enumeration (2, 3 and 4 shares), whereas [22, Section 4.4] states that PINI1 is not O-PINI, with a counterexample for 3 shares (probes `(x0 + 1) r01` and `(x2 + 1) r20`). Together with the output shares of indexes 0 and 2, these probes can however be simulated without the input shares of index 1: when `x0 = 1`, the first probe is 0 and `r01` masks the output share 0, and when `x0 = 0`, the output share 0 is `r01 + r02` and does not depend on `y` (and similarly for the output share 2 with `r12`). The author has been contacted about this result.
+(*) PINI1 is O-PINI without glitches according to the verification by exhaustive enumeration (2, 3 and 4 shares), whereas [22, Section 4.4] states that PINI1 is not O-PINI. The author has been contacted and has confirmed this finding over F2 at any order.
 
 
 #### Expected results with glitches
