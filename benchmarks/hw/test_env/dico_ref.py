@@ -1,5 +1,7 @@
 
 
+# Each reference is either a boolean, or a dictionary indexed by the number of shares
+# when the result depends on it; a number of shares absent from the dictionary means False.
 refResult = {
     "dom_and": {
         "name": 'DOM AND',
@@ -227,7 +229,10 @@ refResult = {
         "no g": {
             "tps": True,
             "ni": True,
-            "sni": True,
+            # Algorithm 4 (TCHES 2019) is only claimed t-PINI (Proposition 1), not SNI.
+            # For odd t (even number of shares), output t-1 receives no r_i, so
+            # {r_{t-1,t}, c_{t-1}} reveals 2 input indices with 1 internal probe.
+            "sni": {2: True, 3: True, 4: False},
             "rni": True,
             "pini": True,
             "opini": True,

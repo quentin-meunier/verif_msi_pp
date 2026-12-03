@@ -657,7 +657,11 @@ int32_t checkSecurity(int32_t order, bool withGlitches, SecurityProperty secProp
 
 static void tupleEnum(std::vector<HWElement *> & gateList, int32_t order, bool withGlitches, bool includePartialTuples, std::vector<std::tuple<std::vector<Node *>, std::vector<HWElement *>>> & tuples) {
 
-    const int32_t tupleLen = order;
+    if (gateList.size() == 0) {
+        return;
+    }
+    // If there are fewer gates than the order, the tuple containing all the gates must be checked
+    const int32_t tupleLen = std::min(order, (int32_t) gateList.size());
     HWElement ** t = new HWElement * [tupleLen];
 
     std::function<void(int32_t i, int32_t nbTaken, std::vector<std::tuple<std::vector<Node *>, std::vector<HWElement *>>> & tuples)> tupleEnumRec;
@@ -775,7 +779,11 @@ static void tupleEnumPINI(std::vector<std::vector<HWElement *>> & outputList, st
         std::function<void(int32_t nbOutputIndices, int32_t i, int32_t nbOutputIndicesTaken)> tupleEnumPINIOutputIndicesRec;
         tupleEnumPINIOutputIndicesRec = [&](int32_t nbOutputIndices, int32_t i, int32_t nbOutputIndicesTaken) {
             if (nbOutputIndicesTaken == nbOutputIndices) {
-                tupleEnumPINIInternal(outputSharesTaken, order - nbOutputIndices);
+                // If there are fewer internal gates than the number of internal probes, all the internal gates are taken
+                int32_t nbInternalProbes = std::min(order - nbOutputIndices, (int32_t) internalGatesList.size());
+                if (nbOutputIndices + nbInternalProbes > 0) {
+                    tupleEnumPINIInternal(outputSharesTaken, nbInternalProbes);
+                }
                 return;
             }
 

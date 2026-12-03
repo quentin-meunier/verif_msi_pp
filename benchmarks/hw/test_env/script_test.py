@@ -70,6 +70,17 @@ def writeToFile(filename, content):
 
 
 
+def getRef(bench, glitch_str, prop, nbShares):
+    # Returns the reference result and whether it is the default value
+    # (number of shares absent from a per-share-count dictionary)
+    ref = refResult[bench][glitch_str][prop]
+    if isinstance(ref, dict):
+        if nbShares in ref:
+            return ref[nbShares], False
+        return False, True
+    return ref, False
+
+
 def runFunctionalityCheck(bench, order):
     cmd = [f"./bin/{bench}", '-p', secProps[0], '-o', str(order), '-c', '-v']
     res, _ = print_and_execute(cmd)
@@ -149,7 +160,8 @@ def verifPrograms(maxOrder, generateFiles):
                         dicoRes[bench][order][glitch_str][secProps[p]]['time'] = time
                         dicoRes[bench][order][glitch_str][secProps[p]]['nb_probes'] = nb_probes
 
-                        resultOk = (verifResult == refResult[bench][glitch_str][secProps[p]])
+                        ref, refIsDefault = getRef(bench, glitch_str, secProps[p], order + 1)
+                        resultOk = (verifResult == ref)
                         dicoRes[bench][order][glitch_str][secProps[p]]['ok'] = resultOk
 
                         if not resultOk and not verifResult:
@@ -157,12 +169,15 @@ def verifPrograms(maxOrder, generateFiles):
                             dicoRes[bench][order][glitch_str][secProps[p]]['result'] = verifResult
                             dicoRes[bench][order][glitch_str][secProps[p]]['time'] += time
 
-                            resultOk = (verifResult == refResult[bench][glitch_str][secProps[p]])
+                            resultOk = (verifResult == ref)
                             dicoRes[bench][order][glitch_str][secProps[p]]['ok'] = resultOk
 
                             dicoRes[bench][order][glitch_str][secProps[p]]['used_enum'] = True
                         else:
                             dicoRes[bench][order][glitch_str][secProps[p]]['used_enum'] = False
+
+                        if not resultOk and refIsDefault:
+                            print(f"KO with default reference (False): {bench} {order + 1} shares {glitch_str} {secProps[p]}")
 
         myChdir("..")
     return dicoRes
