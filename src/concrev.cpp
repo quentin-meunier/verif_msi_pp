@@ -860,7 +860,7 @@ static bool canEvalWithFastCircuit(Node & n, std::map<Node *, Node *> & m, std::
 
 struct ExpValueCircuitCache {
     Node * node = NULL;
-    uint64_t h[4] = {0, 0, 0, 0};
+    uint64_t h[NB_HASH_WORDS] = {0, 0};
     FastCircuit fc;
     std::vector<uint64_t> regs;
 };
@@ -889,9 +889,9 @@ Node & getExpValue(Node & node, std::map<Node *, Node *> & m) {
     if (node.nature == OP && canEvalWithFastCircuit(node, m, visited)) {
         ExpValueCircuitCache & c = concrevState().expValueCircuitCache;
         // The hash is also compared since a node can be deleted and its address reused
-        if (c.node != &node || !std::equal(c.h, c.h + 4, node.h)) {
+        if (c.node != &node || !std::equal(c.h, c.h + NB_HASH_WORDS, node.h)) {
             c.node = &node;
-            std::copy(node.h, node.h + 4, c.h);
+            std::copy(node.h, node.h + NB_HASH_WORDS, c.h);
             c.fc = FastCircuit();
             c.fc.compile(node);
             c.regs.assign(c.fc.numRegs, 0);

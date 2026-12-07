@@ -84,8 +84,12 @@ constexpr int bit_width(T x) {
 }
 
 
+// Number of 64-bit words of the hash of a node
+constexpr int32_t NB_HASH_WORDS = 2;
+using HashKey = std::tuple<uint64_t, uint64_t>;
+
 struct HashTuple {
-    size_t operator()(const std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> & t) const {
+    size_t operator()(const HashKey & t) const {
         return std::get<0>(t);
     }
 };
@@ -165,7 +169,7 @@ class Node {
     // preservedMask: bijection of a mask, can mask if a maskingNode is encountered. tuple if not None: (mask, parent)
     std::pair<Node *, Node *> preservedMask;
 
-    uint64_t h[4];
+    uint64_t h[NB_HASH_WORDS];
 
     Node();
     ~Node();

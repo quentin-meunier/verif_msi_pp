@@ -2907,7 +2907,7 @@ static Node & simplifyCore(Node & node, bool useSingleBitVariables) {
 bool equivalence(Node & node0, Node & node1) {
     Node & node0simp = simplify(node0);
     Node & node1simp = simplify(node1);
-    for (int32_t i = 0; i < 4; i += 1) {
+    for (int32_t i = 0; i < NB_HASH_WORDS; i += 1) {
         if (node0simp.h[i] != node1simp.h[i]) {
             return false;
         }

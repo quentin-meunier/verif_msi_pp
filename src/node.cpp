@@ -18,7 +18,7 @@ Author(s): Quentin L. Meunier
 #include "config.hpp"
 #include "arrayexp.hpp"
 #include "sharing.hpp"
-#include "SHA256.hpp"
+#include "hash128.hpp"
 
 namespace vmsi {
 
@@ -62,7 +62,7 @@ Node::Node() {
     simpEqUsbv = NULL;
 
     preservedMask = {NULL, NULL};
-    for (int32_t i = 0; i < 4; i += 1) {
+    for (int32_t i = 0; i < NB_HASH_WORDS; i += 1) {
         h[i] = 0;
     }
 }
@@ -170,9 +170,9 @@ Node & Node::SymbNode(const std::string & symb, char symbType, int32_t width, in
     }
     n->setVarsOccurrences();
     n->simpEq = n;
-    SHA256 sha;
-    sha.update(symb);
-    sha.digest(n->h);
+    Hash128 hasher;
+    hasher.update(symb);
+    hasher.digest(n->h);
     ctx().symb2node[symb] = n;
     return *n;
 }
@@ -194,10 +194,10 @@ Node & Node::ConstNode(uint64_t cst, int32_t width, bool extendMSB) {
         n->cst = &n->inlineCst;
         n->width = width;
         n->simpEq = n;
-        SHA256 sha;
-        sha.update(reinterpret_cast<const uint8_t *>(&width), sizeof(width));
-        sha.update(reinterpret_cast<const uint8_t *>(&cst), sizeof(cst));
-        sha.digest(n->h);
+        Hash128 hasher;
+        hasher.update(reinterpret_cast<const uint8_t *>(&width), sizeof(width));
+        hasher.update(reinterpret_cast<const uint8_t *>(&cst), sizeof(cst));
+        hasher.digest(n->h);
         ctx().cst2node[width].emplace(cst, n);
         return *n;
     }
@@ -230,12 +230,12 @@ Node & Node::ConstNode(uint64_t cst, int32_t width, bool extendMSB) {
 
 Node & Node::ConstNode(uint64_t * cst, int32_t nlimbs, int32_t width) {
     assert(nlimbs > 1);
-    SHA256 sha;
-    sha.update(reinterpret_cast<const uint8_t *>(&width), sizeof(width));
-    sha.update(reinterpret_cast<const uint8_t *>(cst), nlimbs * sizeof(uint64_t));
-    uint64_t h[4];
-    sha.digest(h);
-    std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> t{h[0], h[1], h[2], h[3]};
+    Hash128 hasher;
+    hasher.update(reinterpret_cast<const uint8_t *>(&width), sizeof(width));
+    hasher.update(reinterpret_cast<const uint8_t *>(cst), nlimbs * sizeof(uint64_t));
+    uint64_t h[NB_HASH_WORDS];
+    hasher.digest(h);
+    HashKey t{h[0], h[1]};
     auto it = ctx().bigCst2node.find(t);
     if (it != ctx().bigCst2node.end()) {
         return *it->second;
@@ -251,7 +251,7 @@ Node & Node::ConstNode(uint64_t * cst, int32_t nlimbs, int32_t width) {
     }
     n->width = width;
     n->simpEq = n;
-    for (int32_t i = 0; i < 4; i += 1) {
+    for (int32_t i = 0; i < NB_HASH_WORDS; i += 1) {
         n->h[i] = h[i];
     }
     return *n;
@@ -271,9 +271,9 @@ Node & Node::StrNode(const std::string & s) {
     n->nature = STR;
     n->strn = new std::string(s);
     n->simpEq = n;
-    SHA256 sha;
-    sha.update(s);
-    sha.digest(n->h);
+    Hash128 hasher;
+    hasher.update(s);
+    hasher.digest(n->h);
     ctx().str2node[s] = n;
     return *n;
 }
@@ -286,23 +286,23 @@ Node & Node::OpNode(NodeOp op, const std::vector<Node *> & children) {
     if (associativeOps.contains(op)) {
         std::sort(orderedChildren.begin(), orderedChildren.end(), [](Node * a, Node * b) {
             int32_t i = 0;
-            while (i < 4 && a->h[i] == b->h[i]) {
+            while (i < NB_HASH_WORDS && a->h[i] == b->h[i]) {
                 i += 1;
             }
-            return i < 4 && a->h[i] > b->h[i];
+            return i < NB_HASH_WORDS && a->h[i] > b->h[i];
         });
     }
 
     // The hash is computed on the raw bytes of the operator and of the children hashes
-    SHA256 sha;
+    Hash128 hasher;
     int32_t opInt = (int32_t) op;
-    sha.update(reinterpret_cast<const uint8_t *>(&opInt), sizeof(opInt));
+    hasher.update(reinterpret_cast<const uint8_t *>(&opInt), sizeof(opInt));
     for (const auto & child : orderedChildren) {
-        sha.update(reinterpret_cast<const uint8_t *>(child->h), sizeof(child->h));
+        hasher.update(reinterpret_cast<const uint8_t *>(child->h), sizeof(child->h));
     }
-    uint64_t h[4];
-    sha.digest(h);
-    std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> t{h[0], h[1], h[2], h[3]};
+    uint64_t h[NB_HASH_WORDS];
+    hasher.digest(h);
+    HashKey t{h[0], h[1]};
     auto cacheIt = ctx().cache.find(t);
     if (cacheIt != ctx().cache.end()) {
         return *cacheIt->second;
@@ -313,7 +313,7 @@ Node & Node::OpNode(NodeOp op, const std::vector<Node *> & children) {
         ctx().cache.emplace(t, n);
     }
 
-    for (int32_t i = 0; i < 4; i += 1) {
+    for (int32_t i = 0; i < NB_HASH_WORDS; i += 1) {
         n->h[i] = h[i];
     }
     n->children = new std::vector<Node *>(std::move(orderedChildren));

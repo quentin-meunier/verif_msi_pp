@@ -25,7 +25,7 @@ Author(s): Quentin L. Meunier
 
 namespace vmsi {
 
-using RuleMap = std::map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, std::set<std::tuple<Node *, Node *>>>;
+using RuleMap = std::map<HashKey, std::set<std::tuple<Node *, Node *>>>;
 
 // State of the module, stored in the current context
 struct SimpRulesState : ModuleState {
@@ -134,7 +134,7 @@ static bool enumMappingsRec(std::map<Node *, Node *> & m, std::deque<Node *> & e
         }
 
         
-        if (child.h[0] == exp.children->at(k)->h[0] and child.h[1] == exp.children->at(k)->h[1] and child.h[2] == exp.children->at(k)->h[2] and child.h[3] == exp.children->at(k)->h[3]) {
+        if (child.h[0] == exp.children->at(k)->h[0] and child.h[1] == exp.children->at(k)->h[1]) {
             if (child.nature == SYMB) {
                 if (not m.contains(&child)) {
                     m.emplace(&child, exp.children->at(k));
@@ -313,7 +313,7 @@ void addGenericSimpRule(Node & s, Node & t) {
     Node & sss = getExpStructure(ss); // SimplifiedSourceStructure
 
 #if 1
-    std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> key {sss.h[0], sss.h[1], sss.h[2], sss.h[3]};
+    HashKey key {sss.h[0], sss.h[1]};
     std::tuple<Node*, Node*> val {&ss, &t};
     if (allRules().contains(key)) {
         allRules()[key].insert(val);
@@ -325,7 +325,7 @@ void addGenericSimpRule(Node & s, Node & t) {
     }
     std::cout << "# Adding key : " << std::get<0>(key) << " -> (" << s << " -> " << t << ")" << std::endl;
 #else
-    allRules().emplace(std::piecewise_construct, std::forward_as_tuple(ss.h[0], ss.h[1], ss.h[2], ss.h[3]), std::forward_as_tuple(&s, &t));
+    allRules().emplace(std::piecewise_construct, std::forward_as_tuple(ss.h[0], ss.h[1]), std::forward_as_tuple(&s, &t));
 #endif
     addSpecificSimpRule(s, t);
 }
@@ -346,7 +346,7 @@ Node & getEquiv(Node & e, bool * found) {
 
     Node & es = getExpStructure(e); // eStructure
 
-    std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> key {es.h[0], es.h[1], es.h[2], es.h[3]};
+    HashKey key {es.h[0], es.h[1]};
     std::cout << "# e   : " << e << std::endl;
     std::cout << "# es  : " << es << std::endl;
     std::cout << "# Key : " << std::hex << std::get<0>(key) << std::dec << std::endl;

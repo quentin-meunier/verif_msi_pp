@@ -40,7 +40,7 @@ struct ModuleState {
 // and the internal caches. The constant data (operator sets, options) remain static members.
 struct Context {
     // Nodes (hash-consing and symbols)
-    std::unordered_map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, Node *, HashTuple> cache;
+    std::unordered_map<HashKey, Node *, HashTuple> cache;
     std::set<Node *> opNodes;
     std::set<Node *> toDelete;
     bool modeTempNode = false;
@@ -48,7 +48,7 @@ struct Context {
     // temporary mode (during the verification of a tuple) are deleted afterwards
     int32_t memoryStrategy = MEMORY_STRATEGY;
     std::unordered_map<int32_t, std::unordered_map<uint64_t, Node *>> cst2node;
-    std::unordered_map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, Node *, HashTuple> bigCst2node;
+    std::unordered_map<HashKey, Node *, HashTuple> bigCst2node;
     std::map<std::string, Node *> str2node;
     std::map<std::string, Node *> symb2node;
     std::map<std::string, Node *> symbolsByName;

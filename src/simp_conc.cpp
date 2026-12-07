@@ -146,7 +146,7 @@ static Node & buildEquivNode(Node & n) {
 
 // Like equivalence but does not simplify nodes first
 static bool rawEquivalence(Node & node0, Node & node1) {
-    for (int32_t i = 0; i < 4; i += 1) {
+    for (int32_t i = 0; i < NB_HASH_WORDS; i += 1) {
         if (node0.h[i] != node1.h[i]) {
             return false;
         }
