@@ -22,7 +22,12 @@ namespace vmsi {
 
 // Default context, used unless setContext() is called.
 // currentContext is constant-initialized (address of a static object).
-static Context defaultContext;
+// init_priority makes defaultContext constructed before the default-priority
+// static initializers of all the translation units, so that nodes can be
+// created in global initializers of programs linked with the static library
+// (otherwise, the order of initialization between translation units is
+// unspecified, and the caches may be used before being constructed).
+static Context defaultContext __attribute__((init_priority(101)));
 Context * currentContext = &defaultContext;
 
 

@@ -18,8 +18,9 @@ namespace vmsi {
 static int32_t currBit;
 static int32_t nextCurrBit;
 static int32_t varWidth;
-static std::map<Node *, Node *> m;
-static std::set<Node *> processedNodes;
+// init_priority: see defaultContext in context.cpp
+static std::map<Node *, Node *> m __attribute__((init_priority(101)));
+static std::set<Node *> processedNodes __attribute__((init_priority(101)));
 static bool abortAll;
 
 
