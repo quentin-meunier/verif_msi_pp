@@ -183,7 +183,7 @@ uint64_t ArrayExp::getContent(uint64_t idx) {
     }
     // size is in bytes
     if (elemSize <= 0 or idx >= (uint64_t) (size / elemSize)) {
-        std::cerr << "*** Error: Index " << idx << " out of bounds for array " << name << " (" << (elemSize > 0 ? size / elemSize : 0) << " elements)" << std::endl;
+        std::cerr << "*** Error: Index " << idx << " out of bounds for array " << name << " (" << (elemSize > 0 ? size / elemSize : 0) << " elements: size of " << size << " bytes, elements of " << elemSize << " bytes)" << std::endl;
         exit(EXIT_FAILURE);
     }
 
